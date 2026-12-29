@@ -1,0 +1,132 @@
+# StrawSlot: decisions
+
+Every important choice, why it was made, and what was turned down. Newest sections are at the bottom.
+
+## Purpose
+
+**The user** runs straw collection for a farm cooperative. **The question** they have each harvest: "If I can pay for one more truck trip, which day should I book, and how much is it worth?" The first screen must answer that question before anything else.
+
+All farm, price and plan numbers are synthetic, and the app says so on screen. Only the Fires page, added later, uses real records. It never claims real savings, field trials or measured emissions.
+
+## Product
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| P1 | Build a new app in this folder. Leave the submitted StrawSlot untouched. | The submission is final. Its code and links must keep working as they were. | Editing the submitted repository |
+| P2 | Keep the submitted default case and results: 43 t and ₹61,612 now, 51 t and ₹73,019 with a truck on Day 4. | The deck and video quote them. | A new default case |
+| P3 | Three views: **Plan**, **Fields**, **Money**. Later joined by **Harvest** and **Fires** (see below). | One question per view keeps it uncluttered. | One long page with everything |
+| P4 | The day board replaces the old map legend, dispatch table and route list. | The old page showed the same trips three times. | Keeping all three |
+| P5 | When several days are equally good, say so. | The old app silently showed the first one. | Picking a winner that isn't one |
+| P6 | Every field left behind gets a reason. | "Why not my field?" is the first question a farmer will ask. | "Held" with no reason |
+| P7 | Show when the advice fails, not only when it holds. In the default case it fails if straw is 5 points wetter, or if Day 4 is rained out. | Honest, and useful to someone deciding. | Showing only good tests |
+| P8 | A field can be left out of the plan. | A farmer pulling out is a common change. | Adding more than 12 fields, because the rendered scene has 12 plots |
+
+## Planning engine
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| E1 | Exact dynamic programming over days and used fields. | Gives the true best plan at this size, with no "good enough" gap to explain. | Greedy rules, AI predictions, an external solver |
+| E2 | No server. The engine is one file with no dependencies, run in a background Web Worker. | Works offline at a venue, cannot go down, and never freezes the page. The example takes about 15 ms. The heaviest case took about 0.7 s on the build laptop. | Node or Python server, database, login |
+| E3 | If the Worker cannot start, run the same code on the page. | Some locked-down browsers block Workers. | Failing |
+| E4 | One `validate()` guards forms, imported files and saved data. It copies known values only. | One gate is easier to trust. Bad files are refused with a reason, and hidden content cannot get through. | Separate checks per screen |
+| E5 | Every plan is replayed against the dates, trucks and hub limits before it is shown. Being the *best* plan is proved separately, by brute-force tests. | A wrong plan should show an error, never a wrong answer. | Trusting the solver |
+| E6 | Whole tonnes, one full load per field, 10 t per truck, four days, two hubs. | Same model as the submission. | Split loads, multi-stop routes |
+| E7 | Gains under ₹0.50 count as no gain. | Avoids advice based on rounding. | Exact zero |
+| E8 | "Worth up to ₹11,407" is rounded down, and is the most to pay **on top of** the normal trip cost, which is already deducted. | Otherwise a user could pay twice. | Calling it profit |
+
+## Interface
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| U1 | Plain HTML, CSS and JavaScript with no build step. | Opens by double-click, nothing to install or break on demo day. | React, chart and icon packages |
+| U2 | Keep the leaf logo, deep green and Manrope type. | Judges should recognise the product from the video. | New brand |
+| U3 | Straw gold is used only for the extra truck. | One colour means one thing. | Decorative gold |
+| U4 | Hubs always show a name as well as a colour. | Works for colour-blind users and in print. | Colour only |
+| U5 | One light theme. | The scene is rendered in daylight, and a projector suits light screens. | Dark mode |
+| U6 | Trucks move only when the user presses play. With reduced motion on, playback steps through still pictures. | Motion should explain something. | Looping decoration |
+| U7 | Edits save in this browser, and one step can be undone. | A refresh during a demo must not lose work. | Save buttons, accounts |
+
+## 3D scene (Blender)
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| B1 | Everything is modelled by one Blender script. No downloaded models or textures. | Fully original, and can be rebuilt from code with the commands in the README. | Asset libraries, AI images |
+| B2 | Render to still images, not live 3D in the page. | Path-traced light looks real and runs on any laptop. | three.js, which would look simpler and need a good GPU |
+| B3 | Flat-projection (orthographic) camera. | Objects stay the same size everywhere, so one set of truck pictures fits the whole map exactly. | Perspective camera |
+| B4 | Truck rendered at many headings, loaded and empty. A second render without bales is shown inside each collected field. | Bales can disappear when collected and the truck can drive in both directions. | Moving dots |
+| B5 | Blender exports the road and field positions to the page. | Labels and trucks line up exactly with the picture. | Placing labels by hand |
+| B6 | The map is marked "not to scale". | The distances in the data cannot all fit on one flat map. | Pretending it is geographic |
+
+## Changes after review
+
+A second agent reviews every stage and only reads, never edits.
+
+**Engine review.** 2,000 extra random cases matched its own exhaustive search, so the solver was left alone. Fixed:
+
+- Two explanations for left-behind fields could be false (days with no trucks at all, and hubs that would lose money).
+- When two days tied, the rain test said the advice held even if the booked day was rained out. Now every tied day must survive.
+- `off` and `benchmark` values that are not true/false are refused instead of ignored.
+- Loads that exactly break even are kept, not dropped by rounding.
+- Tests now cover the advice and explanations. Before this, 11 of 20 deliberate breakages went unnoticed.
+
+**Dashboard review.** No blocker, 21 points, all fixed. The ones that mattered:
+
+- Undo after leaving the benchmark could lose the user's own plan. Undo now always returns to that plan.
+- A refused file could cancel an edit still being worked out. Files are now checked before anything else happens, and the message names the field or day at fault.
+- A day with no gain still listed changes, because an equally good plan can be shuffled. Such days now keep the current plan.
+- "Truck not needed" became "Truck not used": sometimes straw is left because the hub is full.
+- Playback no longer takes keyboard focus, and the faded Undo button can no longer be pressed.
+- Printed pages keep their colours and the "made-up numbers" notice.
+- Borders and focus rings are darker, so they are easier to see.
+
+**Final check.** The reviewer re-ran every fix and looked at desktop, phone, playback and print. Its verdict was to ship after one picture fix: the bale shadows were cut off at the edge. The camera was moved back and both pictures were rendered again.
+
+## Colours tested
+
+The first hub colours (green and terracotta) looked nearly identical under red-green colour blindness (difference 3.6, where 8 is the target). Green `#168257` and purple `#7a45a8` score 14.7 or better. Hubs also differ by marker shape.
+
+## Not done, on purpose
+
+- Nothing was published. The submitted site, repository and entry are unchanged.
+- No real farm data, live map, accounts or phone app.
+
+## Fire prediction test (29 December 2026)
+
+Tested on five unseen years of NASA data before building anything. Fire areas can be predicted, but a graph neural network adds only 0.3 to 1.8 points over a one-line rule. The satellite also misses many late-afternoon fires since about 2022. **Decision:** use the simple rule as a supporting signal and do not make the GNN the headline. It is now the Fires page. Details: `fire_test/RESULTS.md`.
+
+## Harvest page (30 December 2026)
+
+Answers the farmer's own question: "Will my field be clear in time to sow wheat?"
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| H1 | The existing "last day" of each field became **Clear by day**. | It is the deadline a farmer cares about, and no new input is needed. All old results stay the same. | A second set of dates |
+| H2 | A farmer with no truck is warned on Day 1, not after the deadline. | There is still time to clear the field another way. | Showing misses at the end |
+| H3 | Finished trips never change. A new plan covers only the days left. | They have already happened. | Planning the week again from the start |
+| H4 | Order for a new plan: farmers whose trip can still run keep a pickup, though the day or hub may move. Then as many of the affected farmers as possible. Then money. | A promise comes before a better-paying field that was never promised. | The plan worth the most money, which can drop them |
+| H5 | An unchanged trip counts as ₹500 extra in the search. This is **an assumption**. The money shown never includes it. | Small gains should not move people around. | Moving anybody for one rupee |
+| H6 | Three problems can be reported: rain, one truck down, a hub closed. Each covers one day. | These are the common ones, and they can be combined. | Live weather or vehicle tracking |
+| H7 | Three helpers, **Watcher**, **Planner** and **Messenger**, notice the problem, find the plan and write the messages. A person approves. | Clear roles, and nobody is told anything by mistake. | Acting without approval |
+| H8 | The helpers follow fixed rules. The page says so and does not call them AI. | It is true, it works offline, and every step can be checked. | A language model, which could invent a date |
+| H9 | Messages in English, Hindi and Punjabi, with Copy and WhatsApp buttons. No phone numbers are stored. | Farmers already use WhatsApp, and the user picks the person and presses send. | Automatic sending |
+| H10 | No money figure for sowing late. | No source was checked well enough to state one. | A guessed loss |
+| H11 | Colour, marker shape and text all show the status. Cleared fields become young wheat, rendered in Blender. | Colour alone fails some users. | Colour only |
+| H12 | A started harvest is saved and replayed against every rule when it is loaded. Editing the numbers starts it again, and Undo restores both. | An old week must never run on new numbers. | Keeping a week that no longer fits |
+
+The Hindi and Punjabi wording has **not** been checked by a native speaker. The app asks for that before sending.
+
+**Review.** The reviewer tried 4,000 random harvests and 2,244 offers in the page. No illegal plan or wrong money. It found ten points, all fixed. The ones that mattered:
+
+- When a truck broke down, the truck still running could go to someone who had no promise. Rule H4 now covers this, and the tests check it.
+- An old Undo could act on a newer state and wipe a saved harvest. Old Undo messages now disappear.
+- After approving, the message panel covered Undo. It now appears when the panel closes.
+- The page was too wide between 641 and 845 pixels.
+
+## Fires page (30 December 2026)
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| F1 | Replay 2021 with the simple rule. The settings were chosen on 2020. | 2021 has far more detected fires than later years, and the rule had not seen it. | Showing only the best year. 2021 is the weakest for the rule. |
+| F2 | Show the hits and misses of every evening, and all five tested years. | A judge can check the claim. | One headline number |
+| F3 | Keep it apart from the example plan. | The farms are made up and have no place on a real map. | Mixing real and made-up data |
+| F4 | It points to areas about 10 km wide, never to farmers. | It supports planning, not blame. | Naming likely burners |

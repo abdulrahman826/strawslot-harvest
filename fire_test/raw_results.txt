@@ -1,0 +1,55 @@
+== 2021: 588 squares, visit 59; 70 days scored; season fires 86210; perfect foresight 36.4%
+  last3              fires inside chosen squares  28.1%   AP(any fire) 0.833
+  history            fires inside chosen squares  28.2%   AP(any fire) 0.850
+  trees              fires inside chosen squares  31.0%   AP(any fire) 0.904
+  trees+neighbours   fires inside chosen squares  31.1%   AP(any fire) 0.909
+  net                fires inside chosen squares  31.3%   AP(any fire) 0.907
+  graph net          fires inside chosen squares  31.6%   AP(any fire) 0.911
+  trees vs best simple rule (history): +2.7% [+1.4%, +5.4%]
+  neighbours added to trees: +0.1% [-0.2%, +0.5%]
+  graph net vs same net without graph: +0.3% [-0.0%, +0.6%]
+  graph net vs trees: +0.6% [-0.2%, +1.1%]
+== 2022: 586 squares, visit 59; 68 days scored; season fires 50182; perfect foresight 43.8%
+  last3              fires inside chosen squares  33.4%   AP(any fire) 0.805
+  history            fires inside chosen squares  33.2%   AP(any fire) 0.887
+  trees              fires inside chosen squares  36.6%   AP(any fire) 0.908
+  trees+neighbours   fires inside chosen squares  36.8%   AP(any fire) 0.915
+  net                fires inside chosen squares  37.1%   AP(any fire) 0.911
+  graph net          fires inside chosen squares  37.1%   AP(any fire) 0.915
+  trees vs best simple rule (last3): +3.2% [+2.3%, +5.0%]
+  neighbours added to trees: +0.2% [-0.1%, +0.5%]
+  graph net vs same net without graph: +0.0% [-0.5%, +0.5%]
+  graph net vs trees: +0.5% [-0.0%, +0.9%]
+== 2023: 586 squares, visit 59; 66 days scored; season fires 33459; perfect foresight 47.3%
+  last3              fires inside chosen squares  33.1%   AP(any fire) 0.720
+  history            fires inside chosen squares  29.7%   AP(any fire) 0.803
+  trees              fires inside chosen squares  36.5%   AP(any fire) 0.842
+  trees+neighbours   fires inside chosen squares  37.2%   AP(any fire) 0.848
+  net                fires inside chosen squares  36.4%   AP(any fire) 0.847
+  graph net          fires inside chosen squares  37.1%   AP(any fire) 0.852
+  trees vs best simple rule (last3): +3.5% [+2.0%, +5.1%]
+  neighbours added to trees: +0.7% [+0.1%, +1.3%]
+  graph net vs same net without graph: +0.7% [+0.4%, +1.2%]
+  graph net vs trees: +0.5% [-0.3%, +1.5%]
+== 2024: 584 squares, visit 58; 69 days scored; season fires 10866; perfect foresight 54.5%
+  last3              fires inside chosen squares  26.9%   AP(any fire) 0.463
+  history            fires inside chosen squares  30.3%   AP(any fire) 0.627
+  trees              fires inside chosen squares  34.6%   AP(any fire) 0.667
+  trees+neighbours   fires inside chosen squares  34.4%   AP(any fire) 0.678
+  net                fires inside chosen squares  33.5%   AP(any fire) 0.657
+  graph net          fires inside chosen squares  34.8%   AP(any fire) 0.674
+  trees vs best simple rule (history): +4.3% [+2.3%, +6.8%]
+  neighbours added to trees: -0.2% [-1.2%, +0.7%]
+  graph net vs same net without graph: +1.3% [+0.6%, +2.1%]
+  graph net vs trees: +0.3% [-0.7%, +1.3%]
+== 2025: 584 squares, visit 58; 69 days scored; season fires 5318; perfect foresight 61.7%
+  last3              fires inside chosen squares  29.7%   AP(any fire) 0.373
+  history            fires inside chosen squares  23.6%   AP(any fire) 0.449
+  trees              fires inside chosen squares  32.7%   AP(any fire) 0.489
+  trees+neighbours   fires inside chosen squares  33.5%   AP(any fire) 0.491
+  net                fires inside chosen squares  30.6%   AP(any fire) 0.386
+  graph net          fires inside chosen squares  33.0%   AP(any fire) 0.414
+  trees vs best simple rule (last3): +3.0% [+0.1%, +7.1%]
+  neighbours added to trees: +0.7% [-0.2%, +1.8%]
+  graph net vs same net without graph: +2.3% [+1.2%, +3.6%]
+  graph net vs trees: +0.3% [-1.7%, +1.6%]

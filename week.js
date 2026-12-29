@@ -1,0 +1,177 @@
+/* Harvest: run the days one by one, warn farmers early, and re-plan when something goes wrong.
+   Three helpers (Watcher, Planner, Messenger) follow fixed rules. Nothing changes until the user approves. */
+'use strict';
+const WEEK_KEY = 'strawslot.week.v1';
+let week = null, offer = null, lang = 'en', savedWeek = null; // week stays null until the first day is run or a problem is reported
+
+const current = () => week || E.startWeek(extra, plan().plan);
+const fields = ids => (ids.length === 1 ? `Field ${ids[0]}` : `Fields ${ids.join(', ').replace(/, ([^,]*)$/, ' and $1')}`);
+const problemText = p => (p.type === 'rain' ? `Rain on Day ${p.day}` : p.type === 'truck' ? `A truck breaks down on Day ${p.day}` : `${HUB[p.hub]} is closed on Day ${p.day}`);
+const STAND = { none: 'No truck', missed: 'Not cleared', tight: 'No spare day', safe: 'Day to spare', cleared: 'Cleared', out: 'Not in the plan' };
+
+function storeWeek() {
+  savedWeek = week && { s: JSON.stringify(c), w: week };
+  try { savedWeek ? localStorage.setItem(WEEK_KEY, JSON.stringify(savedWeek)) : localStorage.removeItem(WEEK_KEY); } catch { /* private window: keep it for this visit */ }
+}
+function restoreWeek(scenario) {
+  let v = savedWeek;
+  if (!v) try { v = JSON.parse(localStorage.getItem(WEEK_KEY)); } catch { /* unreadable: start fresh */ }
+  return v && v.s === JSON.stringify(scenario) && E.validWeek(scenario, v.w) ? v.w : null;
+}
+function setWeek(next, message) {
+  const before = week; week = next; storeWeek(); makeOffer(); hideToast(); render();
+  const undo = () => { stopPlay(); setWeek(before); };
+  if (message) toast(message, undo); return undo;
+}
+function makeOffer() {
+  const off = week ? E.broken(c, week) : [];
+  offer = off.length ? { off, ...E.replan(c, week), pick: 0 } : null;
+}
+const ahead = () => (offer ? offer.results[offer.pick].plan.slice(week.done.length) : current().plan);
+
+// ---------- Messenger ----------
+const WORDS = {
+  en: { name: 'English', hub: HUB_NAMES('Briquettes', 'Compost'), rain: d => `rain on Day ${d}`, truck: d => `a truck broke down on Day ${d}`, closed: (d, h) => `the ${h} hub is closed on Day ${d}`,
+    pickup: (f, n, d) => `StrawSlot, Field ${f}: a truck will collect ${n} t of straw from you on Day ${d}. Please have the bales ready. After that you can sow your wheat.`,
+    moved: (f, a, b, why) => `StrawSlot, Field ${f}: your truck will now come on Day ${b}, not Day ${a}. Reason: ${why}. Please have the bales ready on Day ${b}.`,
+    lost: (f, a, b, why) => `StrawSlot, Field ${f}: sorry, the truck for Day ${a} cannot come. Reason: ${why}. We have no other truck for you by Day ${b}. Please contact the cooperative today about another way to clear the field.`,
+    none: (f, b) => `StrawSlot, Field ${f}: your field must be clear by Day ${b}, but we have no truck for you by then. Please contact the cooperative today about another way to clear it.`,
+    driver: d => `StrawSlot, driver, Day ${d}:`, idle: (d, why) => `StrawSlot, drivers: there are no trips on Day ${d}. Reason: ${why}.`, stop: (f, h, n, k) => `Field ${f} to ${h}, ${n} t, ${k} km` },
+  hi: { name: 'Hindi', hub: HUB_NAMES('ब्रिकेट केंद्र', 'खाद केंद्र'), rain: d => `दिन ${d} को बारिश`, truck: d => `दिन ${d} को ट्रक खराब`, closed: (d, h) => `दिन ${d} को ${h} बंद`,
+    pickup: (f, n, d) => `StrawSlot, खेत ${f}: दिन ${d} को ट्रक आपके खेत से ${n} टन फसल अवशेष ले जाएगा। कृपया गांठें तैयार रखें। इसके बाद आप गेहूं बो सकते हैं।`,
+    moved: (f, a, b, why) => `StrawSlot, खेत ${f}: आपका ट्रक अब दिन ${a} की जगह दिन ${b} को आएगा। कारण: ${why}। कृपया दिन ${b} को गांठें तैयार रखें।`,
+    lost: (f, a, b, why) => `StrawSlot, खेत ${f}: माफ़ कीजिए, दिन ${a} का ट्रक नहीं आ सकेगा। कारण: ${why}। दिन ${b} तक हमारे पास आपके लिए कोई और ट्रक नहीं है। खेत साफ़ करने के दूसरे तरीके के लिए कृपया आज ही सहकारी समिति से संपर्क करें।`,
+    none: (f, b) => `StrawSlot, खेत ${f}: आपका खेत दिन ${b} तक साफ़ होना है, लेकिन तब तक हमारे पास आपके लिए कोई ट्रक नहीं है। खेत साफ़ करने के दूसरे तरीके के लिए कृपया आज ही सहकारी समिति से संपर्क करें।`,
+    driver: d => `StrawSlot, ड्राइवर, दिन ${d}:`, idle: (d, why) => `StrawSlot, ड्राइवर: दिन ${d} को कोई फेरा नहीं है। कारण: ${why}।`, stop: (f, h, n, k) => `खेत ${f} से ${h}, ${n} टन, ${k} किमी` },
+  pa: { name: 'Punjabi', hub: HUB_NAMES('ਬ੍ਰਿਕੇਟ ਕੇਂਦਰ', 'ਖਾਦ ਕੇਂਦਰ'), rain: d => `ਦਿਨ ${d} ਨੂੰ ਮੀਂਹ`, truck: d => `ਦਿਨ ${d} ਨੂੰ ਟਰੱਕ ਖ਼ਰਾਬ`, closed: (d, h) => `ਦਿਨ ${d} ਨੂੰ ${h} ਬੰਦ`,
+    pickup: (f, n, d) => `StrawSlot, ਖੇਤ ${f}: ਦਿਨ ${d} ਨੂੰ ਟਰੱਕ ਤੁਹਾਡੇ ਖੇਤ ਤੋਂ ${n} ਟਨ ਫ਼ਸਲ ਦੀ ਰਹਿੰਦ-ਖੂੰਹਦ ਲੈ ਜਾਵੇਗਾ। ਕਿਰਪਾ ਕਰਕੇ ਗੰਢਾਂ ਤਿਆਰ ਰੱਖੋ। ਇਸ ਤੋਂ ਬਾਅਦ ਤੁਸੀਂ ਕਣਕ ਬੀਜ ਸਕਦੇ ਹੋ।`,
+    moved: (f, a, b, why) => `StrawSlot, ਖੇਤ ${f}: ਤੁਹਾਡਾ ਟਰੱਕ ਹੁਣ ਦਿਨ ${a} ਦੀ ਥਾਂ ਦਿਨ ${b} ਨੂੰ ਆਵੇਗਾ। ਕਾਰਨ: ${why}। ਕਿਰਪਾ ਕਰਕੇ ਦਿਨ ${b} ਨੂੰ ਗੰਢਾਂ ਤਿਆਰ ਰੱਖੋ।`,
+    lost: (f, a, b, why) => `StrawSlot, ਖੇਤ ${f}: ਮਾਫ਼ ਕਰਨਾ, ਦਿਨ ${a} ਦਾ ਟਰੱਕ ਨਹੀਂ ਆ ਸਕੇਗਾ। ਕਾਰਨ: ${why}। ਦਿਨ ${b} ਤੱਕ ਸਾਡੇ ਕੋਲ ਤੁਹਾਡੇ ਲਈ ਕੋਈ ਹੋਰ ਟਰੱਕ ਨਹੀਂ ਹੈ। ਖੇਤ ਸਾਫ਼ ਕਰਨ ਦੇ ਹੋਰ ਤਰੀਕੇ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਅੱਜ ਹੀ ਸਹਿਕਾਰੀ ਸਭਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।`,
+    none: (f, b) => `StrawSlot, ਖੇਤ ${f}: ਤੁਹਾਡਾ ਖੇਤ ਦਿਨ ${b} ਤੱਕ ਸਾਫ਼ ਹੋਣਾ ਹੈ, ਪਰ ਉਦੋਂ ਤੱਕ ਸਾਡੇ ਕੋਲ ਤੁਹਾਡੇ ਲਈ ਕੋਈ ਟਰੱਕ ਨਹੀਂ ਹੈ। ਖੇਤ ਸਾਫ਼ ਕਰਨ ਦੇ ਹੋਰ ਤਰੀਕੇ ਲਈ ਕਿਰਪਾ ਕਰਕੇ ਅੱਜ ਹੀ ਸਹਿਕਾਰੀ ਸਭਾ ਨਾਲ ਸੰਪਰਕ ਕਰੋ।`,
+    driver: d => `StrawSlot, ਡਰਾਈਵਰ, ਦਿਨ ${d}:`, idle: (d, why) => `StrawSlot, ਡਰਾਈਵਰ: ਦਿਨ ${d} ਨੂੰ ਕੋਈ ਗੇੜਾ ਨਹੀਂ ਹੈ। ਕਾਰਨ: ${why}।`, stop: (f, h, n, k) => `ਖੇਤ ${f} ਤੋਂ ${h}, ${n} ਟਨ, ${k} ਕਿਲੋਮੀਟਰ` }
+};
+function HUB_NAMES(X, Y) { return { X, Y }; }
+// Each message is a small record, so it can be shown in any language later.
+function farmerNote(l, w, next) {
+  const s = E.standing(c, w, next, l);
+  return s.leg && s.code !== 'cleared' ? { kind: 'pickup', id: l.id, args: [num(E.tonnes(l)), s.leg[0]] } : s.code === 'none' ? { kind: 'none', id: l.id, args: [l.b] } : null;
+}
+function changeNotes(before, next, why) {
+  const at = (legs, id) => legs.find(p => p[1] === id), notes = c.lots.map(l => {
+    const a = at(before, l.id), b = at(next, l.id);
+    if (a && b) return a[0] === b[0] ? null : { kind: 'moved', id: l.id, args: [a[0], b[0]], why };
+    return a ? { kind: 'lost', id: l.id, args: [a[0], l.b], why } : b ? { kind: 'pickup', id: l.id, args: [num(E.tonnes(l)), b[0]] } : null;
+  }).filter(Boolean);
+  // Drivers need the new list for every day that changed, also when only the hub changed.
+  const day = (legs, d) => legs.filter(p => p[0] === d).map(String).sort().join();
+  return [...notes, ...E.DAYS.filter(d => day(before, d) !== day(next, d)).map(d => ({ kind: 'driver', day: d, legs: next.filter(p => p[0] === d), why }))];
+}
+function noteText(n) {
+  const L = WORDS[lang];
+  const why = n.why && n.why.map(p => (p.type === 'hub' ? L.closed(p.day, L.hub[p.hub]) : L[p.type](p.day))).join(', ');
+  if (n.kind === 'driver') return !n.legs.length ? L.idle(n.day, why) : [L.driver(n.day), ...n.legs.map(([, id, j], i) => `${i + 1}. ${L.stop(id, L.hub[j], num(E.tonnes(lot(id))), num(E.km(lot(id), j), 1))}`)].join('\n');
+  return L[n.kind](n.id, ...n.args, why);
+}
+function openNotes(title, notes, ready) {
+  const draw = () => {
+    open(title, `<fieldset class="seg langs"><legend class="hide">Language</legend>${Object.entries(WORDS).map(([k, L]) => `<label><input type="radio" name="lang" id="lang-${k}" value="${k}" ${k === lang ? 'checked' : ''}><span>${L.name}</span></label>`).join('')}</fieldset>
+      ${lang === 'en' ? '' : `<p class="muted">Ask a ${WORDS[lang].name} speaker to check the wording before you send it.</p>`}
+      ${ready ? '<p class="muted">WhatsApp opens with the text filled in. You choose the person and press send.</p>' : '<p class="muted">Preview. You can send these after you approve the new plan.</p>'}
+      ${notes.length ? '' : '<p>No messages are needed.</p>'}
+      ${notes.map((n, i) => { const text = noteText(n); return `<article class="msg"><h3>${n.kind === 'driver' ? `Drivers, Day ${n.day}` : `Field ${n.id}`}</h3><p lang="${lang}">${esc(text)}</p>
+        ${ready ? `<div><button type="button" class="btn" data-copy="${i}">Copy</button><a class="btn" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">Open in WhatsApp</a></div>` : ''}</article>`; }).join('')}`, true);
+    panel.querySelectorAll('[name=lang]').forEach(el => { el.onchange = () => { lang = el.value; draw(); $(`#lang-${lang}`).focus(); }; });
+    panel.querySelectorAll('[data-copy]').forEach(b => { b.onclick = async () => {
+      try { await navigator.clipboard.writeText(noteText(notes[b.dataset.copy])); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren(b.closest('.msg').querySelector('p')); b.textContent = 'Press Ctrl+C'; }
+    }; });
+  };
+  draw();
+}
+
+// ---------- Harvest view ----------
+function standReason(l, w, next) {
+  const x = E.remaining(c, w), q = x.lots.find(v => v.id === l.id);
+  return reason(q, x, { plan: next }, offer?.pick || 0);
+}
+function weekPanelHTML(w, next) {
+  const by = code => c.lots.filter(l => E.standing(c, w, next, l).code === code).map(l => l.id), none = by('none'), pips = `<ol class="pips" aria-label="${w.now > 4 ? 'All four days are finished' : `Day ${w.now} of 4`}">${E.DAYS.map(d => `<li class="${d < w.now ? 'past' : d === w.now ? 'now' : ''}">Day ${d}</li>`).join('')}</ol>`;
+  if (offer) {
+    const now = offer.results[0], before = E.score(c, [...w.done, ...w.plan]), after = offer.results[offer.pick], names = offer.off.map(p => p[1]), saved = r => r.plan.filter(p => names.includes(p[1])).length, last = w.problems.at(-1), short = last.type === 'truck' && E.remaining(c, w).slots[last.day - 1];
+    const moves = E.changes(c, { plan: w.plan }, { plan: next }).map(({ id, from, to }) => `<li><b>Field ${id}</b> ${!to ? 'loses its truck' : !from ? `gets a truck on Day ${to[0]}` : from[0] === to[0] ? `goes to ${HUB[to[2]]} instead` : `moves from Day ${from[0]} to Day ${to[0]}`}</li>`).join('');
+    const options = offer.results.map((r, i) => (r && (!i || offer.gains[i] >= .5 || saved(r) > saved(now)) ? `<label><input type="radio" name="offer" id="offer-${i}" value="${i}" ${i === offer.pick ? 'checked' : ''}><span>${i ? `Add one more truck on Day ${i}` : 'Use the trucks you have'}</span><span>${t(r.tonnes)}</span><b>${i ? offer.gains[i] >= 0 ? `+${down(offer.gains[i])}` : `−${rs(-offer.gains[i])}` : rs(now.margin)}</b></label>` : '')).join('');
+    const less = before.margin - after.margin, notes = changeNotes(w.plan, next, [w.problems.at(-1)]);
+    return `${pips}<h1>${problemText(w.problems.at(-1))}</h1>
+      <ol class="helpers"><li><h2>Watcher</h2><p>${short ? `There are not enough trucks on Day ${last.day} for ${fields(names)}.` : `${names.length === 1 ? 'This trip' : 'These trips'} cannot run as planned: ${fields(names)}.`}</p></li>
+      <li><h2>Planner</h2><fieldset class="options"><legend class="hide">Choose a new plan</legend>${options}</fieldset>${moves ? `<ul class="moves">${moves}</ul>` : ''}<p>${Math.abs(less) < .5 ? 'The plan is worth the same as before.' : `The plan is now worth ${rs(Math.abs(less))} ${less > 0 ? 'less' : 'more'} than before.`} Farmers whose trips can still run keep a pickup. The farmers affected come next, before anyone new.</p></li>
+      <li><h2>Messenger</h2><p>${notes.length} ${notes.length === 1 ? 'message is' : 'messages are'} ready. <button class="link" id="preview">Read first</button></p></li></ol>
+      <div class="go"><button class="btn dark" id="approve">Approve new plan</button><button class="btn" id="cancel-problem">Cancel report</button></div>
+      <p class="muted">The helpers follow fixed rules, and every plan is checked. Nothing changes until you approve.</p>`;
+  }
+  const late = by('missed'), cleared = by('cleared'), live = c.lots.filter(l => E.standing(c, w, next, l).code !== 'out').length;
+  if (!live) return `${pips}<h1>No fields are in this plan</h1><p>Every field is left out or has no straw to spare. Add one back on the <a href="#fields">Fields</a> page.</p>`;
+  if (w.now > 4) {
+    const r = E.score(c, w.done);
+    return `${pips}<h1>${cleared.length} of ${live} fields cleared in time</h1><p>${t(r.tonnes)} of straw collected, with ${rs(r.margin)} left after costs. ${late.length ? `${fields(late)} had no truck.` : ''}</p><div class="go"><button class="btn dark" id="again">Start the harvest again</button></div>${reported(w)}`;
+  }
+  return `${pips}<h1>${none.length ? `Warn ${none.length} ${none.length === 1 ? 'farmer' : 'farmers'} today` : live === cleared.length + late.length ? 'No more pickups to plan' : 'Every waiting farmer gets a truck in time'}</h1>
+    <p>${none.length ? `The plan has no truck for ${fields(none)}. Tell them now, while they can still clear the field another way.` : 'Nobody has to be warned today.'}</p>
+    <div class="go"><button class="btn dark" id="run">${icon('M6 3.5v13l11-6.5z')}Run Day ${w.now}</button><button class="btn" id="report">Report a problem</button><button class="btn" id="notes">Messages</button></div>
+    ${week ? `<p class="muted"><button class="link" id="again">Start the harvest again</button><br>This harvest keeps its own plan, even if you change the Plan page.</p>` : `<p class="muted">Uses the plan ${extra ? `with an extra truck on Day ${extra}` : 'with your trucks'}. You can change it on the <a href="#plan">Plan</a> page.</p>`}${reported(w)}`;
+}
+const reported = w => (w.problems.length ? `<div class="moves"><h2>Reported so far</h2><ul>${w.problems.map(p => `<li>${problemText(p)}</li>`).join('')}</ul></div>` : '');
+function farmersHTML(w, next) {
+  const item = l => {
+    const s = E.standing(c, w, next, l), left = n => (n === 0 ? 'today' : n === 1 ? 'in 1 day' : `in ${n} days`);
+    const [head, tail] = s.code === 'cleared' ? [`Collected on Day ${s.leg[0]}`, 'Ready for wheat'] : s.leg ? [`${dot(s.leg[2])}Day ${s.leg[0]} to ${HUB[s.leg[2]]}`, s.spare ? `${s.spare} ${s.spare === 1 ? 'day' : 'days'} to spare` : 'No spare day']
+      : s.code === 'missed' ? ['Not collected', `Had to be clear by Day ${l.b}`] : s.code === 'out' ? [l.off ? 'Left out of this plan' : 'No straw to spare', ''] : [`Must be clear by Day ${l.b}, ${left(s.left)}`, esc(standReason(l, w, next))];
+    return `<li class="${s.code}"><b>Field ${l.id}</b><span>${head}</span>${tail ? `<small>${tail}</small>` : ''}</li>`;
+  };
+  const group = (title, codes, empty) => {
+    const list = c.lots.map(l => [l, E.standing(c, w, next, l)]).filter(([, s]) => codes.includes(s.code)).sort(([a, p], [b, q]) => (p.leg && q.leg ? p.leg[0] - q.leg[0] : a.b - b.b)).map(([l]) => item(l));
+    return `<section class="group"><h2>${title} <span>${list.length}</span></h2>${list.length ? `<ul>${list.join('')}</ul>` : `<p class="muted">${empty}</p>`}</section>`;
+  };
+  return `<div class="groups">${group(w.now > 4 ? 'Not cleared' : 'No truck: warn now', ['none', 'missed', 'out'], 'Nobody.')}${group('Pickup planned', ['tight', 'safe'], 'No pickups left.')}${group('Cleared', ['cleared'], 'Nothing collected yet.')}</div>`;
+}
+const look = (w, next) => ({ sown: w.done.map(p => p[1]), tint: Object.fromEntries(c.lots.map(l => [l.id, { none: '#c22a1f', missed: '#c22a1f', tight: '#e07a1f' }[E.standing(c, w, next, l).code]]).filter(v => v[1])) });
+function drawWeek() {
+  if (c.benchmark) { $('#week-panel').innerHTML = '<h1>Harvest</h1><p>The benchmark has no harvest week. Go back to your plan to use this page.</p>'; $('#farmers').innerHTML = ''; $('#pins').innerHTML = ''; FarmMap.show([], []); return; }
+  const w = current(), next = ahead(), focus = document.activeElement?.id;
+  $('#week-panel').innerHTML = weekPanelHTML(w, next); $('#farmers').innerHTML = farmersHTML(w, next);
+  $('#pins').innerHTML = hubPins() + c.lots.map(l => { const s = E.standing(c, w, next, l), [x, y] = SCENE.lots[l.id]; return `<span class="pin ${s.code}" style="left:${x * 100}%;top:${y * 100}%" role="img" aria-label="Field ${l.id}: ${STAND[s.code]}">${l.id}</span>`; }).join('');
+  if (!playing) FarmMap.show([], next.filter(p => p[0] === w.now), look(w, next));
+  const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
+  on('run', runDay); on('report', openReport); on('again', () => setWeek(null, 'The harvest starts again.'));
+  on('notes', () => openNotes('Messages', [...c.lots.map(l => farmerNote(l, w, next)).filter(Boolean).sort((a, b) => (a.kind === 'none' ? 0 : 1) - (b.kind === 'none' ? 0 : 1)), ...(next.some(p => p[0] === w.now) ? [{ kind: 'driver', day: w.now, legs: next.filter(p => p[0] === w.now) }] : [])], true));
+  on('cancel-problem', () => { const problems = week.problems.slice(0, -1); setWeek(problems.length || week.now > 1 ? { ...week, problems } : null); });
+  on('preview', () => openNotes('Messages to send', changeNotes(week.plan, next, [week.problems.at(-1)]), false));
+  on('approve', () => {
+    const notes = changeNotes(week.plan, next, [week.problems.at(-1)]);
+    const undo = setWeek({ ...week, plan: next, trucks: offer.pick ? [...week.trucks, offer.pick] : week.trucks }); openNotes('Send these messages', notes, true);
+    panel.addEventListener('close', () => toast('New plan approved.', undo), { once: true }); // the open panel would cover Undo
+  });
+  // When the button that was used is gone, focus moves to the new heading, which also reads it out.
+  const title = $('#week-panel h1'); title.tabIndex = -1;
+  if (focus && !document.getElementById(focus) && !panel.open) title.focus({ preventScroll: true }); else keepFocus(focus);
+}
+function runDay() {
+  if (playing) return stopPlay();
+  const w = current(); playing = true;
+  FarmMap.play(w.plan, [w.now], () => { }, done => { playing = false; done ? setWeek(E.finishDay(w), `Day ${w.now} is done.`) : drawWeek(); }, look(w, w.plan));
+  if (playing) { $('#run').innerHTML = `${icon('M5 4h10v12H5z')}Stop`; $('#report').disabled = $('#notes').disabled = true; if ($('#again')) $('#again').disabled = true; }
+}
+function openReport() {
+  const w = current(), days = E.DAYS.filter(d => d >= w.now);
+  open('Report a problem', `<form><fieldset class="options"><legend>What happened?</legend>${[['rain', 'Rain: no trucks can run'], ['truck', 'One truck breaks down'], ['X', 'Briquettes is closed'], ['Y', 'Compost is closed']].map(([k, n], i) => `<label class="pick"><input type="radio" name="what" value="${k}" ${i ? '' : 'checked'}><span>${n}</span></label>`).join('')}</fieldset>
+    <h3>Which day?</h3><fieldset class="seg"><legend class="hide">Day</legend>${days.map((d, i) => `<label><input type="radio" name="when" value="${d}" ${i ? '' : 'checked'}><span>Day ${d}</span></label>`).join('')}</fieldset>
+    <p class="error formerror" role="alert"></p><p class="muted">Each report covers one day. Report again if it lasts longer.</p><div class="actions"><button type="button" class="btn cancel">Cancel</button><button class="btn dark">Find a new plan</button></div></form>`);
+  const form = panel.querySelector('form'); form.querySelector('.cancel').onclick = () => panel.close();
+  form.onchange = () => { form.querySelector('.formerror').textContent = ''; };
+  form.onsubmit = e => {
+    e.preventDefault();
+    const what = form.elements.what.value, day = +form.elements.when.value, p = what.length > 1 ? { type: what, day } : { type: 'hub', day, hub: what };
+    if (!E.canReport(c, w, p)) { form.querySelector('.formerror').textContent = w.problems.length >= 20 ? 'One harvest can hold 20 problems at most.' : what === 'truck' ? `No truck is running on Day ${day}.` : `This is already reported for Day ${day}.`; return; }
+    const next = { ...w, problems: [...w.problems, p] }, hurt = E.broken(c, next).length; panel.close();
+    setWeek(next, hurt ? null : `${problemText(p)}. No pickup is affected, so the plan stays.`); if (hurt) scrollTo(0, 0);
+  };
+}
+document.addEventListener('change', e => { if (e.target.name === 'offer') { offer.pick = +e.target.value; drawWeek(); } });

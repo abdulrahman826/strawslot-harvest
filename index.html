@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StrawSlot: which day needs one more truck?</title>
+<meta name="description" content="Plan straw collection and find the day when one extra truck is worth paying for.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script defer src="engine.js"></script>
+<script defer src="assets/scene.js"></script>
+<script defer src="assets/region.js"></script>
+<script defer src="assets/fire.js"></script>
+<script defer src="map.js"></script>
+<script defer src="week.js"></script>
+<script defer src="fires.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <a class="brand" href="#plan"><img src="assets/logo.svg" width="34" height="34" alt=""><span>StrawSlot</span></a>
+  <nav aria-label="Main">
+    <a href="#plan" id="tab-plan">Plan</a><a href="#harvest" id="tab-harvest">Harvest</a><a href="#fields" id="tab-fields">Fields</a><a href="#money" id="tab-money">Money</a><a href="#fires" id="tab-fires">Fires</a>
+  </nav>
+  <div class="tools">
+    <button class="btn" id="edit" disabled>Edit numbers</button>
+    <button class="btn" id="files" disabled aria-haspopup="dialog">Files</button>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  <p id="mode" class="note" hidden></p>
+  <section id="view-plan" aria-label="Plan">
+    <div class="top">
+      <div class="stage" id="plan-stage">
+        <figure class="scene" id="scene">
+          <img src="assets/farm.webp" width="2400" height="1440" alt="Aerial picture of twelve harvested fields around a briquette plant and a compost yard">
+          <canvas aria-hidden="true"></canvas>
+          <div id="pins"></div>
+        </figure>
+        <div class="player">
+          <button class="btn dark" id="play" disabled>Play the harvest</button>
+          <fieldset class="seg" id="days"><legend class="hide">Days shown on the map</legend></fieldset>
+          <span class="muted key"><i class="dot X"></i>Briquettes <i class="dot Y"></i>Compost</span>
+          <span class="muted scale">Not to scale</span>
+        </div>
+      </div>
+      <div class="advice" id="advice"><p>Working out the best plan...</p></div>
+    </div>
+    <div id="board"></div>
+  </section>
+  <section id="view-harvest" aria-label="Harvest" hidden>
+    <div class="top">
+      <div class="stage" id="week-stage">
+        <p class="legend muted"><span><i class="none"></i>No truck</span><span><i class="tight"></i>Truck on the last possible day</span><span><i class="safe"></i>At least a day to spare</span><span><i class="cleared"></i>Cleared, wheat can be sown</span></p>
+      </div>
+      <div class="advice" id="week-panel"></div>
+    </div>
+    <div id="farmers"></div>
+  </section>
+  <section id="view-fields" aria-label="Fields" hidden></section>
+  <section id="view-money" aria-label="Money" hidden></section>
+  <section id="view-fires" aria-label="Fires" hidden></section>
+</main>
+<footer></footer>
+<dialog id="panel" aria-labelledby="panel-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>StrawSlot needs JavaScript to work out a plan.</noscript>
+</body>
+</html>
