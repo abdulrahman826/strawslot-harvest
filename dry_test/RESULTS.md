@@ -22,13 +22,23 @@
 
 **The choice was not clean.** On the comparison years the trees were better on all four days. The logistic model was kept because it is four numbers per day, easy to read and to run in the browser, and because it did better on Days 2 to 4 of the test years. So the test years took part in the choice, and its test scores are probably a little too good. Only new years can settle it.
 
+**New years have now settled it: the model is not good enough.** `audit.py` tested the frozen model on October and November 2026, which nobody had used before (rules written first: `../moisture_test/PROTOCOL.md`).
+
+| Brier skill against "like today" | Day 1 | Day 2 | Day 3 | Day 4 |
+|---|---|---|---|---|
+| 2026, never used, 305 town-days | -12.1% | -19.6% | -5.8% | -8.1% |
+| 95% range | -52.4 to 3.8% | -41.7 to -10.8% | -26.4 to -2.3% | -28.3 to 2.1% |
+| 1981 to 2000, never used, 6,100 town-days | 14.4% | 8.4% | 6.0% | 6.9% |
+
+The app now says that this chance is not reliable. It never changed a plan. The full account is in `../moisture_test/REPORT.md`, section 4.
+
 Without humidity the model is much worse than "like today", so the app gives no prediction when nobody enters the humidity.
 
 Weakness: high chances come out too low. Days given 40% or more (57.9% on average) were damp 86.8% of the time. Days given under 10% (5.6% on average) were damp 4.5% of the time.
 
 ## 2. Prototype, not a trained model: the drying curve
 
-No open dataset of rice straw moisture over time was found for Punjab. Searched: the web, Zenodo and Dryad. Harvard Dataverse gave no readable answer, so it was not checked.
+No open dataset of rice straw moisture over time was found for Punjab. The search and the few real measurements that exist are described in `../moisture_test/REPORT.md`.
 The curve is fitted to three published averages from one 0.30 ha field outside Punjab (black cotton soil, 2021 to 2022): 35%, 24% and 17% moisture, each about five days apart (doi 10.1038/s41598-024-67481-0). Raw data is available from the authors on request only.
 Assumed by us: straw in the open does not dry below 8 to 14%, damp days give no drying, and very dry straw takes some moisture back.
 It gives a range. It was never tested on other fields, and it never changes a plan.

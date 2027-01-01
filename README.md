@@ -51,6 +51,7 @@ The agent never makes a plan itself. The exact dynamic program in `engine.js` do
 | `ai/agent.js` | The agent: observe, decide, act, evaluate, repeat or stop |
 | `ai/policy.js` | Goals, risks, which analysis comes next, and how plans are ranked |
 | `ready.js`, `dry_test/` | Will the straw be dry enough? The trained damp-day model, the drying prototype, their tests, and `fit.py` for real records |
+| `moisture_test/` | Real straw measurements that were found, the program that checks and tests such data, and `REPORT.md`. The result: too little data, so there is no trained moisture model |
 | `records.js` | Planned against actual: real and practice records, saved apart |
 | `ai/tools.js` | 15 read-only analyses that call the planner and the rain model |
 | `ai/intents.js` | Reads questions: fields, days, hubs, amounts and the kind of question |
@@ -78,6 +79,8 @@ node tests/engine.test.cjs
 node tests/week.test.cjs
 node tests/agent.test.cjs
 node tests/evidence.cjs
+python moisture_test/pipeline.py --selfcheck
+python dry_test/fit.py --selfcheck
 ```
 
 1. The planner: 150 published benchmark answers, 400 random harvests and 200 tight ones against a brute-force solver for all five goals, explanations, bad input and speed.

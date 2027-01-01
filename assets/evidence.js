@@ -305,27 +305,27 @@ globalThis.EVIDENCE = {
   {
    "id": "damp",
    "real": true,
-   "title": "Better than \"like today\", for Days 2 to 4",
+   "title": "Damp days: worse than \"like today\" in 2026",
    "label": "Weather records",
-   "big": "8.5% to 9.2%",
-   "files": "dry_test/raw_results.txt, dry_test/RESULTS.md",
-   "result": "For damp days, when straw dries badly, the model was 8.5% to 9.2% better than \"like today\" on Days 2 to 4. On Day 1 it was no better.",
+   "big": "Failed",
+   "files": "dry_test/audit_results.txt, dry_test/audit.py, dry_test/raw_results.txt",
+   "result": "In October and November 2026, days that were never used before, the model was worse than \"tomorrow is like today\" on all four days.",
    "facts": [
     [
      "Where the cases come from",
-     "NASA POWER daily weather for five towns in Punjab, 2001 to 2025. The same file as the rain test."
+     "NASA POWER daily weather for five towns in Punjab. The 2026 season was downloaded only after the rules of the test were written down."
     ],
     [
      "Synthetic or real",
-     "Real dates and places, from a weather model corrected with observations (MERRA-2). No straw was measured."
+     "Real dates and places, from a weather model corrected with observations. No straw was measured."
     ],
     [
      "Number of cases",
-     "Trained on 6,100 town-days of 2001 to 2020. Tested on 1,525 town-days of 2021 to 2025. 41.3% were damp."
+     "Trained on 6,100 town-days of 2001 to 2020. Newest test: 305 town-days of 2026, on 61 dates."
     ],
     [
      "How it was tested",
-     "Trained on old years, tested on the five later years. The app uses this same model. Each town was also left out once."
+     "The model in the app was frozen. Nothing was fitted again."
     ],
     [
      "Compared with",
@@ -333,23 +333,74 @@ globalThis.EVIDENCE = {
     ],
     [
      "Measured",
-     "Brier skill: how much smaller the average squared error is."
+     "Brier skill: how much smaller the average squared error is. Below zero is worse."
     ],
     [
      "Result",
-     "Day 1: -0.3%. Day 2: 8.7%. Day 3: 8.5%. Day 4: 9.2%. 95% ranges: -8.7% to 6.7%, 4.1% to 13%, 5.4% to 11.5%, 6.2% to 11.9%."
+     "2026: Day 1 -12.1%, Day 2 -19.6%, Day 3 -5.8%, Day 4 -8.1%. On 2021 to 2025 it had been -0.3%, 8.7%, 8.5%, 9.2%, but those years also helped to choose the model. On 1981 to 2000, older years that were never used, it was 14.4%, 8.4%, 6%, 6.9%."
     ],
     [
      "Limits",
-     "A damp day means average humidity of 60% or more, or 2.5 mm of rain. That limit is our own. Another model, decision trees, did a little better in the years meant for choosing. This one was kept after the test scores were seen, so its score is probably a little too good. The records get damper over the years, so high chances came out too low: days given 40% or more were damp 86.8% of the time, not 57.9%."
+     "One season is a small test: its weather comes in about nine weeks, and no day in November was damp. Only for Days 2 and 3 is the whole 95% range below zero. A damp day means average humidity of 60% or more, or 2.5 mm of rain. That limit is our own."
     ],
     [
      "This shows",
-     "A small gain for planning two to four days ahead."
+     "A model can look good on the years that helped to choose it, and fail on the next one."
     ],
     [
      "This does not show",
-     "How wet straw is in a field. The moisture range in the app is an untested prototype from three published averages."
+     "How wet straw is in a field. StrawSlot has no trained model of straw moisture."
+    ]
+   ]
+  },
+  {
+   "id": "straw",
+   "real": true,
+   "title": "Real straw measurements: too few for a model",
+   "label": "Field records",
+   "big": "No model",
+   "files": "moisture_test/REPORT.md, moisture_test/raw_results.txt",
+   "result": "The best open table we found holds 28 usable samplings from California. No model was surely better than the plain average, so the app has none.",
+   "facts": [
+    [
+     "Where the cases come from",
+     "A report of the University of California, Davis, for the California Air Resources Board (ARB 1-101-1): rice fields in March 1972 and spring 1973."
+    ],
+    [
+     "Synthetic or real",
+     "Real straw, weighed and dried. Copied by hand from a printed table."
+    ],
+    [
+     "Number of cases",
+     "28 samplings of loose straw on 10 dates, all from one region. From Haryana only five samples of one field were found, and from Punjab none."
+    ],
+    [
+     "How it was tested",
+     "Every date was left out once. The choice between models used the other dates only."
+    ],
+    [
+     "Compared with",
+     "The average of the other fields, and a laboratory curve."
+    ],
+    [
+     "Measured",
+     "Average error in points of moisture."
+    ],
+    [
+     "Result",
+     "Average: 3.07 points. Model: 2.93 points. The gain may be anywhere from -1.24 to 1.42."
+    ],
+    [
+     "Limits",
+     "Old spring straw in California, on days that were dry enough to burn. It does not stand for fresh straw in Punjab."
+    ],
+    [
+     "This shows",
+     "That measured straw from Punjab and Haryana is the missing piece."
+    ],
+    [
+     "This does not show",
+     "That moisture cannot be predicted. With enough real measurements it may be."
     ]
    ]
   },

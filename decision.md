@@ -232,3 +232,14 @@ A9, A10, A11 and A13 still hold. The rest was replaced by the rule-based agent b
 | E27 | Records are read again before each save. | Two open tabs could overwrite each other. |
 | E28 | The table of all goals stays, even when all plans are the same. | For the example with the Day 4 truck they are. The page says so. |
 | E29 | The question "Compare an extra truck on each day" also reads the chosen plan. | A random run found that the agent could stop with an error after an edit, or say that no plan works when one did. |
+
+## Real straw data (2 January 2027)
+
+| No. | Decision | Why |
+|---|---|---|
+| F1 | No trained straw moisture model in the app. The page says it waits for real field data. | From Haryana only five raw readings of one field were found, from Punjab none. The best open table (California, 28 usable samplings) gave no sure gain over a plain average. |
+| F2 | The rules for a model were written down before the tests were run. | So that a good-looking number could not change the rules. |
+| F3 | Averages, experiment levels and chart readings are never counted as observations or used to train. | Three moisture levels of an experiment are not three thousand fields. |
+| F4 | Three samples from one field at one time count as one observation. | They share the same weather and straw. |
+| F5 | The damp-day chance stays visible with a clear warning. Nothing was refitted. | It failed on 2026, the first season that had no part in choosing it. Changing it now would use up that test. It never changed a plan or advice. |
+| F6 | `pipeline.py` never writes into the app. | A person must decide, after every rule is met. |

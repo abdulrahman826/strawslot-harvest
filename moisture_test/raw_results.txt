@@ -1,0 +1,52 @@
+FILE: 137 rows, 137 accepted, 0 refused
+137 values from 54 samplings
+
+MOISTURE, % wet basis, one number per sampling
+raked                                        n=  8  mean  10.1  median  10.0  SD  2.8  min   6.6  max  13.4
+rows                                         n= 10  mean  12.0  median  12.0  SD  4.5  min   6.5  max  22.6
+spread                                       n= 12  mean   8.8  median   8.2  SD  3.0  min   5.3  max  15.1
+standing                                     n= 24  mean  29.2  median  29.2  SD  9.4  min  15.0  max  48.4
+ALL LOOSE STRAW                              n= 30  mean  10.2  median  10.0  SD  3.7  min   5.3  max  22.6
+  California 1972                            n= 24  mean  10.0  median   8.8  SD  4.0  min   5.3  max  22.6
+  California 1973                            n=  6  mean  10.8  median  10.0  SD  1.7  min   9.0  max  13.0
+Missing: hour 3%, humidity 3%, temp_c 3%, rain_3d_mm 100%, days_since_harvest 100%
+Methods: {'air oven': 24, 'other, average only': 6}
+Single oven samples, loose straw 1972        n= 64  mean   9.9  median   8.1  SD  4.7  min   4.4  max  28.7
+Single samples missing in 1972: 11%. Typical spread between samples of one field: SD 3.8 points
+Printed averages that differ from our average by more than 0.15: [('7', '8.7', 15.13)]
+
+HARYANA (Hisar), one field, 15 days after harvest. The printed percentages follow from the printed weights.
+Single oven samples                          n=  5  mean  21.0  median  21.1  SD  1.4  min  19.1  max  22.9
+
+ONE DRYING TEST, California, 23 to 25 March 1973, read from a chart (about 1 point of reading error), never used to train
+   1973-03-23 09:00 spread 77.5  rows 70.5
+   1973-03-23 16:00 spread 45.3  rows 48.5
+   1973-03-23 18:00 spread 47.2  rows 48.3
+   1973-03-23 21:00 spread 52.2  rows 50.0
+   1973-03-24 06:00 spread 34.8  rows 41.8
+   1973-03-24 10:00 spread 18.4  rows 31.4
+   1973-03-24 13:00 spread 9.5  rows 22.7
+   1973-03-24 16:00 spread 9.6  rows 19.9
+   1973-03-24 19:00 spread 18.4  rows 22.2
+   1973-03-25 06:00 spread 48.9  rows 34.8
+   1973-03-25 11:00 spread 9.6  rows 22.0
+   1973-03-25 13:00 spread 9.3  rows 19.0
+
+MODEL TEST: 28 samplings of loose straw with humidity, temperature and hour, on 10 dates, 1 place(s)
+Each date left out once
+  Average of the other fields        MAE 3.07  RMSE 3.92  R2 -0.15
+  Laboratory curve, not fitted       MAE 2.74  RMSE 3.58  R2  0.04
+  Line on humidity                   MAE 2.92  RMSE 3.58  R2  0.04
+  Ridge, four inputs                 MAE 2.65  RMSE 3.70  R2 -0.03
+  Chosen inside the training dates   MAE 2.93  RMSE 3.85  R2 -0.11
+  Gain over "Average of the other fields": 0.14 points, 95% range -1.24 to 1.42
+  Gain over "Laboratory curve, not fitted": -0.19 points, 95% range -1.39 to 0.64
+Trained before 1973 (22), tested on 1973 (6)
+  Average of the other fields        MAE 1.24  RMSE 1.69  R2 -0.15
+  Laboratory curve, not fitted       MAE 2.49  RMSE 2.81  R2 -2.20
+  Line on humidity                   MAE 2.66  RMSE 2.90  R2 -2.41
+  Ridge, four inputs                 MAE 1.12  RMSE 1.57  R2  0.01
+  Chosen inside the training dates   MAE 2.66  RMSE 2.90  R2 -2.41
+Risk class over 15%: 2 samplings above, 26 at or below. No precision, recall or F1: fewer than 10 on one side.
+
+DECISION: NO MODEL FOR THE APP. needs 30 samplings on 10 dates, has 28 on 10; needs 2 places, has 1; no measured straw from Punjab or Haryana with weather; the gain over the simple baselines is not certain.
