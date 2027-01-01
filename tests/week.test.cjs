@@ -29,7 +29,7 @@ function harvests(rounds, types, most) { for (let k = 0; k < rounds; k++) {
   const trucks = d => (d < w.now || count('rain', d) ? 0 : Math.max(0, c.slots[d - 1] + w.trucks.filter(n => n === d).length - count('truck', d)));
   const all = type => w.problems.filter(p => p.type === type), room = (d, j) => (count('hub', d, j) ? 0 : Math.min(c.caps[d - 1][j === 'X' ? 0 : 1], c.sites[j].demand, ...all('space').filter(p => p.day === d && p.hub === j).map(p => p.tonnes)));
   const lot = id => c.lots.find(l => l.id === id), last = id => Math.min(lot(id).b, ...all('urgent').filter(p => p.field === id).map(p => p.by)), damp = id => lot(id).moisture + E.sum(all('wet').filter(p => !p.field || p.field === id).map(p => p.points));
-  const allowed = (d, id, j) => d <= last(id) && damp(id) <= c.sites[j].maxMoisture && (j === 'X' ? lot(id).x : lot(id).y) <= Math.min(c.radius, ...all('road').map(p => p.km));
+  const allowed = (d, id, j) => money([[d, id, j]]) >= -1e-6 && d <= last(id) && damp(id) <= c.sites[j].maxMoisture && (j === 'X' ? lot(id).x : lot(id).y) <= Math.min(c.radius, ...all('road').map(p => p.km));
   // Money, with the moisture that is known for the trips ahead. Written out here, not taken from the engine.
   const money = plan => E.sum(plan.map(([, id, j]) => { const l = lot(id), s = c.sites[j], t = E.tonnes(l); return t * (1 - damp(id) / 100) * s.yield * s.price - t * (s.processing + c.collection) - 2 * (j === 'X' ? l.x : l.y) * c.rate - c.fee; }));
   const fits = (plan, extraDay) => E.DAYS.every(d => {
@@ -91,6 +91,11 @@ assert(!E.canReport(c, rain, { type: 'truck', day: 3 })); assert(!E.canReport(c,
 // Saved weeks: junk and tampering are refused.
 for (const junk of [null, 1, 'x', [], {}, { ...first, now: 0 }, { ...first, now: 6 }, { ...first, now: 1.5 }, { ...first, trucks: ['4'] }, { ...first, trucks: [] }, { ...first, plan: [[4, 'F', 'X']] }, { ...first, done: [[1, 'F', 'X']] },
   { ...first, now: 3 }, { ...first, problems: [{ type: 'flood', day: 1 }] }, { ...first, problems: [{ type: 'hub', day: 1, hub: '<b>' }] }, { ...first, problems: [{ type: 'rain', day: 1, hub: 'X' }] }, { ...first, problems: [{ type: 'wet', day: 1, points: -3 }] }, { ...first, problems: [{ type: 'wet', day: 1 }] }, { ...first, problems: [{ type: 'space', day: 1, hub: 'X', tonnes: 1.5 }] }, { ...first, problems: [{ type: 'urgent', day: 2, field: 'A', by: 1 }] }, { ...first, problems: [{ type: 'urgent', day: 1, field: 'AB', by: 2 }] }, { ...first, problems: [{ type: 'road', day: 1, km: NaN }] }, { ...first, problems: [{ type: 'toString', day: 1 }] }, { ...first, problems: [null] }, { ...first, first: [[9, 'A', 'X']] }]) assert.equal(E.validWeek(c, junk), false, JSON.stringify(junk));
+// A promised trip that would only lose money now counts as affected: the planner drops it, so the farmer must hear of it.
+{ const s = E.seed(); s.rate = 80; s.sites.Y.price = 3719; const w = { ...E.startWeek(0, E.solve(s).plan), problems: [{ type: 'wet', day: 1, points: 11 }, { type: 'truck', day: 2 }] }, off = E.broken(s, w).map(p => p[1]), next = E.replan(s, w).results[0].plan;
+  assert(off.includes('K')); for (const p of w.plan) assert(at(next, p[1]) || off.includes(p[1]), `Field ${p[1]} loses its truck without a warning`); }
+// Trucks, prices and costs carry a label too.
+{ const s = E.seed(); assert.equal(E.validate(s).scenario.source, 'demo'); s.fee = 501; assert.equal(E.validate(s).scenario.source, 'entered'); delete s.source; assert.equal(E.validate(s).scenario.source, 'unverified'); const o = E.seed(); delete o.source; assert.equal(E.validate(o).scenario.source, 'demo'); }
 assert(E.validWeek(c, copy(rain))); assert.equal(E.validWeek({ ...c, benchmark: true }, first), false);
 let end = first; while (end.now < 5) end = E.finishDay(end); assert.equal(end.plan.length, 0); assert.equal(end.done.length, 7); assert(E.validWeek(c, end));
 

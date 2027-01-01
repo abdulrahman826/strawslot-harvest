@@ -1,6 +1,7 @@
 """Two parts, kept apart.
 1. A TRAINED model: how likely is a damp day, when straw dries badly? Real weather (../rain_test/rain.csv, NASA POWER), five Punjab towns, 2001-2025.
-   Train 2001-2016, choose on 2017-2020, then test once on 2021-2025. Towns are also left out one by one.
+   Train 2001-2016, choose on 2017-2020, then test on 2021-2025.
+   Honest note: on 2017-2020 the trees scored a little better than the logistic model. The logistic model was kept after seeing the test table too, so its test score is probably a bit too good. Towns are also left out one by one.
    The air in this record gets damper over the years (average humidity 22% in 2001, 56% in 2021). A calendar learned from old years is then a weak opponent.
    So the fair comparison is "the coming day is like today" (Was today damp). Skill below is measured against that.
    Damp day = average humidity of 60% or more, or 2.5 mm of rain or more. The 60% is our own working definition, not a measured straw limit.
@@ -64,7 +65,7 @@ for _ in range(20000):
     if (m > floor + 1).all(): ks.append(-np.polyfit(DAYS, np.log(m - floor), 1)[0])
 slow, mid, fast = np.percentile(ks, [5, 50, 95]); print(f'\nDrying curve: {len(ks)} of 20000 draws used. Share of the gap closed each dry day: {1 - np.exp(-mid):.1%} (from {1 - np.exp(-slow):.1%} to {1 - np.exp(-fast):.1%})')
 
-m = {USE: fit(USE, d)}   # the final model uses all years; the scores above come from the test
+m = {USE: fit(USE, upto)}   # the app gets exactly the model that was tested: 2001-2020
 coef = lambda v: [[round(float(x), 4) for x in [v[n].intercept_[0], *v[n].coef_[0]]] for n in N]
 skill = [round(100 * (1 - brier(best[USE][n], Y(test, n)) / brier(best[BASE][n], Y(test, n))), 1) for n in N]
 data = dict(humid=coef(m[USE]), skill=skill, span=span[USE],

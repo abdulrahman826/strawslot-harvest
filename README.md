@@ -39,7 +39,7 @@ The agent never makes a plan itself. The exact dynamic program in `engine.js` do
 4. **No way out.** Choose the case in which no plan works. The app says so.
 5. **Your decision.** Open **Harvest**, press **Report a problem**, and tick rain on Day 3 and a breakdown on Day 2. Compare the plans, read the messages in English, Hindi or Punjabi, then approve or cancel. Nothing changes before you approve.
 6. **Is the straw dry enough?** Open **Fields**. It shows a range, a result and the next measurement. The tags show which numbers are made up.
-7. **What really happened.** Back on **Harvest**, press **Record a pickup**. Example fields become practice records, never evidence.
+7. **What really happened.** Back on **Harvest**, press **Record a pickup**. Fields with made-up, typed or unchecked numbers give practice records. Only fields marked as weighed and measured give real ones.
 8. **Fires.** Real satellite records: when, where, and how well a simple rule points to the next three days.
 
 ## What is inside
@@ -80,7 +80,7 @@ node tests/agent.test.cjs
 node tests/evidence.cjs
 ```
 
-1. The planner: 150 published benchmark answers, 400 random harvests against a brute-force solver for all five goals, explanations, bad input and speed.
+1. The planner: 150 published benchmark answers, 400 random harvests and 200 tight ones against a brute-force solver for all five goals, explanations, bad input and speed.
 2. The harvest: 1,445 new plans against a brute-force search, and 255 weeks in which a problem broke a promised trip. Then 1,880 more plans with up to six problems at once.
 3. The agent: rain model, analyses, decisions, limits, questions, approval, all 14 scenarios, goals, readiness, records, and the file server. Any attempt to use the network fails this test.
 4. Runs the first two again and writes the numbers of the Experiment results. It stops if a number is missing.

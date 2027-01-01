@@ -72,7 +72,7 @@ function createTools(ctx) {
         days: E.DAYS.map(d => ({ day: d, trucks: x.slots[d - 1], briquettes_space_t: E.intake(x, d, 'X'), compost_space_t: E.intake(x, d, 'Y') })),
         fields: c.lots.map(l => ({ field: l.id, crop: l.crop, straw_to_spare_t: E.tonnes(l), moisture_pct: l.moisture, ready_day: l.a, clear_by_day: l.b, left_out_by_user: l.off,
           can_go_to: E.HUBS.filter(j => !E.blocks(x, x.lots.find(q => q.id === l.id), j).length).map(j => HUB[j]) })),
-        number_sources: Object.fromEntries(E.SOURCES.map(k => [k, from(k)])),
+        costs_source: c.source, number_sources: Object.fromEntries(E.SOURCES.map(k => [k, from(k)])),
         moisture_limits_pct: { Briquettes: c.sites.X.maxMoisture, Compost: c.sites.Y.maxMoisture },
         ...(week ? { problems: week.problems.map(p => ({ ...p, text: E.tell(p) })), finished_trips: week.done.map(trip), promised_trips: week.plan.map(trip), trips_that_can_no_longer_run: broken.map(trip) } : {}),
         doubtful_inputs: doubts };

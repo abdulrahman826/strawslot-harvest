@@ -44,7 +44,7 @@ function agentPolicy() {
       const best = chosen(s); if (!best) return list;
       if (!check(best.option, 'choose')) return list; // if this fails, the ranking changes and the next best plan is checked
       if (best.i) need('money', 'calculate_incremental_margin', { from: opt(0), to: best.option }, 'Where does the gain come from, and what does it cost?');
-      const a = full && plan(best.option, 'deadline'); if (!full || !a) return list;
+      const a = plan(best.option, 'deadline'); if (!full || !a) return list;
       if (waiting && best.o.affected_fields_lost.length) need('promise', 'find_trucks_needed', {}, 'One more truck does not save everybody. Would more trucks?');
       if (waiting) for (const f of best.o.affected_fields_lost.slice(0, now.problems.length > 1 ? 1 : 2)) need('deadline', 'explain_plan_decision', { field: f, option: best.option }, `Field ${f} was promised a truck and would lose it. The reason has to be known.`);
       if (a.trips.length) need('doubt', 'evaluate_weather_impact', { option: best.option }, 'The money assumes dry days.');
@@ -82,6 +82,7 @@ function agentPolicy() {
     const now = got(s, 'get_current_farm_state'), list = [], add = (level, basis, text) => list.push({ level, basis, text }); if (!now) return list;
     for (const p of now.problems || []) add('high', 'reported', `${p.text}, as reported by the coordinator.`);
     const hit = (now.trips_that_can_no_longer_run || []).map(t => t.field); if (hit.length) add('high', 'fact', `${fieldList(hit)} cannot be collected as promised.`);
+    if (now.costs_source === 'unverified') add('high', 'unverified', 'Nobody has confirmed the trucks, hubs, prices and costs.');
     if (now.number_sources.unverified.length) add('high', 'unverified', `Nobody has confirmed the numbers of ${fieldList(now.number_sources.unverified)}.`);
     const old = s.steps.find(v => v.args.trips)?.result; if (old && !old.legal) add('high', 'fact', 'The earlier plan breaks a rule with these numbers.');
     const a = s.steps.filter(v => v.tool === 'analyse_collection_plan' && !v.result.error).at(-1)?.result;

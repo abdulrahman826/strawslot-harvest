@@ -256,13 +256,13 @@ globalThis.EVIDENCE = {
    "id": "goals",
    "title": "Other goals equal a full search",
    "label": "Made-up cases",
-   "big": "1,600 of 1,600",
+   "big": "2,400 of 2,400",
    "files": "tests/engine.test.cjs",
-   "result": "For four other goals on 400 random harvests, every plan was the best one for its goal.",
+   "result": "For four other goals on 600 random harvests, every plan was the best one for its goal.",
    "facts": [
     [
      "Where the cases come from",
-     "The same random harvests as the money test."
+     "The 400 random harvests of the money test, and 200 tighter ones in which big and small loads compete."
     ],
     [
      "Synthetic or real",
@@ -270,7 +270,7 @@ globalThis.EVIDENCE = {
     ],
     [
      "Number of cases",
-     "400 harvests, four goals each: most farmers, safest deadlines, fewest km, balance."
+     "600 harvests, four goals each: most farmers, safest deadlines, fewest km, balance."
     ],
     [
      "How it was tested",
@@ -286,11 +286,11 @@ globalThis.EVIDENCE = {
     ],
     [
      "Result",
-     "All are equal. In this set, 56 plans for safe deadlines and 12 plans for fewest km differ from the plan for money."
+     "All are equal. Plans that differ from the plan for money, first set: most farmers 0, safest deadlines 56, fewest km 12, balance 0. Tighter set: most farmers 6, safest deadlines 61, fewest km 19, balance 5."
     ],
     [
      "Limits",
-     "In most of these cases the goals lead to the same plan. At most 6 fields take part in each."
+     "Where a goal gives the same plan as money, the case says little about that goal. That is so for most of the first set. At most 6 fields take part in each."
     ],
     [
      "This shows",
@@ -325,7 +325,7 @@ globalThis.EVIDENCE = {
     ],
     [
      "How it was tested",
-     "Trained on old years, tested on the five later years. Each town was also left out once."
+     "Trained on old years, tested on the five later years. The app uses this same model. Each town was also left out once."
     ],
     [
      "Compared with",
@@ -341,7 +341,7 @@ globalThis.EVIDENCE = {
     ],
     [
      "Limits",
-     "A damp day means average humidity of 60% or more, or 2.5 mm of rain. That limit is our own. The records get damper over the years, so high chances came out too low: days given 40% or more were damp 86.8% of the time, not 57.9%."
+     "A damp day means average humidity of 60% or more, or 2.5 mm of rain. That limit is our own. Another model, decision trees, did a little better in the years meant for choosing. This one was kept after the test scores were seen, so its score is probably a little too good. The records get damper over the years, so high chances came out too low: days given 40% or more were damp 86.8% of the time, not 57.9%."
     ],
     [
      "This shows",
@@ -431,7 +431,7 @@ globalThis.EVIDENCE = {
     ],
     [
      "Detections used",
-     "2021: 86,210, 2022: 50,182, 2023: 33,459, 2024: 10,866, 2025: 5,318. Together 1,86,035 in the five test seasons."
+     "2021: 86,210, 2022: 50,182, 2023: 33,459, 2024: 10,866, 2025: 5,318. Together 1,86,035 in the five test seasons. The table on the Fires page covers slightly different days and all squares, so its counts differ a little."
     ],
     [
      "Grouped in space",

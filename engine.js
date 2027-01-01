@@ -19,7 +19,7 @@ function createEngine() {
       return { id: IDS[i], crop: [4, 7, 10].includes(i) ? 'Maize' : 'Rice', off: false, source: 'demo',
         gross: t + soil + fodder, soil, fodder, a, b, buyers, x, y, moisture };
     });
-    return { benchmark: false, lots, slots: [1, 2, 2, 1], caps: [[9, 17], [6, 7], [8, 9], [18, 14]],
+    return { benchmark: false, source: 'demo', lots, slots: [1, 2, 2, 1], caps: [[9, 17], [6, 7], [8, 9], [18, 14]],
       radius: 35, rate: 35, fee: 500, collection: 900,
       sites: {
         X: { price: 5500, yield: 0.9, processing: 1600, maxMoisture: 15, demand: 18 },
@@ -59,6 +59,9 @@ function createEngine() {
     c.sites = Object.fromEntries(HUBS.map(j => [j, group(obj(r.sites)[j], RULES.site, `sites.${j}.`)]));
     c.slots = DAYS.map((_, i) => num(obj(r.slots)[i], RULES.slot, `slots.${i}`));
     c.caps = DAYS.map((_, i) => HUBS.map((_, h) => num(obj(obj(r.caps)[i])[h], RULES.cap, `caps.${i}.${h}`)));
+    // The same label for trucks, hubs, prices and costs.
+    const costs = s => JSON.stringify([s.radius, s.rate, s.fee, s.collection, s.sites, s.slots, s.caps]), same = costs(c) === costs(seed());
+    c.source = !SOURCES.includes(r.source) ? (same ? 'demo' : 'unverified') : r.source === 'demo' && !same ? 'entered' : r.source;
     c.lots = [...IDS].map((id, i) => {
       const src = obj(obj(r.lots)[i]), path = `lots.${i}.`;
       const l = { id, crop: src.crop, buyers: src.buyers, off: flag(src.off, path + 'off'), source: src.source, ...group(src, RULES.lot, path) };
@@ -183,7 +186,7 @@ function createEngine() {
     const plan = (aim, tail) => search(c, trips(c, extra).map((n, i) => dayChoices(c, i + 1, n, undefined, undefined, aim)), tail), money = plan(), SPARE = 2e7, FARMER = 2.6e8; // one farmer outweighs twelve spare days, and one spare day outweighs any harvest
     const moved = used => sum(c.lots.map((l, i) => (used >> i & 1 ? tonnes(l) : 0)));
     const make = { money: () => money, farmers: () => plan(s => s.margin + FARMER), deadline: () => plan((s, l, d) => s.margin + FARMER + (d < l.b ? SPARE : 0)),
-      km: () => plan(s => s.margin - 1e7 * s.km, used => (moved(used) >= money.tonnes ? 0 : -1e13)), balance: () => plan(s => s.margin + worth) };
+      km: () => plan(s => s.margin - 1e9 * s.km, used => (moved(used) >= money.tonnes ? 0 : -1e17)), balance: () => plan(s => s.margin + worth) };
     return Object.keys(make).filter(id => !only || only.includes(id)).map(id => [id, make[id]()]).map(([id, r]) => ({ id, ...r, farmers: r.plan.length, spare: r.plan.filter(p => p[0] < c.lots.find(l => l.id === p[1]).b).length, checked: check(c, r, extra) }));
   }
   // Replays a plan against every rule without using the solver.
@@ -321,11 +324,11 @@ function createEngine() {
   const wetter = (w, d, id) => sum(w.problems.filter(p => p.type === 'wet' && p.day <= d && (!p.field || p.field === id)).map(p => p.points));
   // Money of a whole harvest: a trip counts with the moisture that was known on its day.
   const tally = (c, w, plan) => score(c, plan, w.problems.some(p => p.type === 'wet') ? (d, id) => wetter(w, d, id) : undefined);
-  // Promised trips that can no longer run as promised. If a day has too few trucks, or a hub too little space, all trips that share it are affected.
+  // Promised trips that can no longer run as promised, or that would now lose money. If a day has too few trucks, or a hub too little space, all trips that share it are affected.
   function broken(c, w) {
     const x = remaining(c, w), lot = id => x.lots.find(l => l.id === id);
     return DAYS.flatMap(d => {
-      const legs = w.plan.filter(p => p[0] === d), lost = legs.filter(p => d < lot(p[1]).a || d > lot(p[1]).b || blocks(x, lot(p[1]), p[2]).length || !intake(x, d, p[2]) || !x.slots[d - 1]);
+      const legs = w.plan.filter(p => p[0] === d), lost = legs.filter(p => d < lot(p[1]).a || d > lot(p[1]).b || blocks(x, lot(p[1]), p[2]).length || !intake(x, d, p[2]) || !x.slots[d - 1] || (w.problems.length && score(x, [p]).margin < -EPS));
       for (const j of HUBS) { const rest = legs.filter(p => p[2] === j && !lost.includes(p)); if (sum(rest.map(p => tonnes(lot(p[1])))) > intake(x, d, j)) lost.push(...rest); }
       return legs.length - lost.length > x.slots[d - 1] ? legs : legs.filter(p => lost.includes(p));
     });
@@ -372,7 +375,7 @@ function createEngine() {
   }
 
   return { seed, validate, RULES, soilKept, tonnes, intake, blocks, score, solve, run, check, advise,
-    changes, whyHeld, dayText, whatIfs, rulesOfThumb, analyse, startWeek, remaining, broken, replan, tally, deadline, goodProblem, tell, goals, PROBLEM, SOURCES, offered, standing, finishDay, validWeek, canReport, PROMISE, km, sum, DAYS, HUBS, IDS, CO2, TRUCK };
+    changes, whyHeld, dayText, whatIfs, rulesOfThumb, analyse, startWeek, remaining, broken, replan, tally, deadline, wetter, goodProblem, tell, goals, PROBLEM, SOURCES, offered, standing, finishDay, validWeek, canReport, PROMISE, km, sum, DAYS, HUBS, IDS, CO2, TRUCK };
 }
 globalThis.createEngine = createEngine;
 globalThis.Engine = createEngine();

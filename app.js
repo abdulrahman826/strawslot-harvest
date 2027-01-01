@@ -34,6 +34,9 @@ let turn = 0;
 async function apply(raw, message, keptWeek = null) {
   const v = E.validate(raw);
   if (!v.ok) { toast(`That scenario was not opened. ${place(v.errors[0].path)}${v.errors[0].message}`); return; }
+  // A label alone does not change the plan, so a running harvest goes on. Real changes end it, so ask first.
+  const running = message && c ? (c.benchmark ? restoreWeek(restore()) : week) : null, same = message && c && !c.benchmark && plain(c) === plain(v.scenario);
+  if (same) keptWeek = week; else if (running && !v.scenario.benchmark && !confirm('This ends the harvest that is running. Its finished trips and reports are removed. Continue?')) return;
   const mine = ++turn, dim = () => document.body.classList.add('busy');
   if (!worker) dim(); // without a worker the page pauses, so say so first
   const slow = setTimeout(dim, 150);
@@ -42,10 +45,10 @@ async function apply(raw, message, keptWeek = null) {
     if (mine !== turn) return;
     stopPlay();
     const previous = c?.benchmark ? restore() : c, hadWeek = c?.benchmark ? restoreWeek(previous) : week; // undo always leads back to the person's own plan
-    prior = message && c && !c.benchmark ? A.results[0].plan : null; // the agent checks if the plan from before an edit still works
-    week = null; offer = null; c = v.scenario; A = result; extra = A.advice.best[0] || 0; day = 0;
+    prior = same ? prior : message && c && !c.benchmark ? A.results[0].plan : null; // the agent checks if the plan from before an edit still works
+    week = null; offer = null; c = v.scenario; A = result; extra = same ? extra : A.advice.best[0] || 0; day = 0;
     if (!c.benchmark) { store(c); week = keptWeek && E.validWeek(c, keptWeek) ? keptWeek : null; storeWeek(); makeOffer(); }
-    hideToast(); render(); if (message) toast(message + (hadWeek ? ' The harvest starts again.' : ''), () => apply(previous, null, hadWeek));
+    hideToast(); render(); if (message) toast(message + (hadWeek && !same ? ' The harvest starts again.' : ''), () => apply(previous, null, hadWeek));
   } catch (e) {
     console.error(e);
     if (mine === turn) toast('The plan could not be worked out, so nothing was changed.');
@@ -182,7 +185,7 @@ function moneyHTML() {
     <section class="card"><h2>Where ${t(gross)} of straw goes</h2><div class="stack" aria-hidden="true">${parts.filter(p => p[1]).map(([, v, k]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>
       <ul class="parts">${parts.map(([l, v, k]) => `<li><i class="${k}"></i>${l}<b>${t(v)}</b></li>`).join('')}</ul>
       <p class="muted">At least a fifth of each field's straw stays on the soil. Trucks drive ${num(2 * r.km)} km, about ${num(r.co2)} kg of CO₂ from fuel.</p></section></div>
-    <details class="limits"><summary>What this plan does not know</summary><p>All weights, prices, yields, distances and emission figures are made up for this example. One truck carries one field's straw, 10 t at most. The plan leaves out storage, loading time, traffic, mixed loads and delivery of finished products. Compost earns money only after it matures, which is after these four days. No carbon credits or avoided burning are counted.</p></details>`;
+    <details class="limits"><summary>What this plan does not know</summary><p>${honest()} The emission figure is always an assumption. One truck carries one field's straw, 10 t at most. The plan leaves out storage, loading time, traffic, mixed loads and delivery of finished products. Compost earns money only after it matures, which is after these four days. No carbon credits or avoided burning are counted.</p></details>`;
 }
 
 // ---------- panels and forms ----------
@@ -230,6 +233,12 @@ function wire(message) {
   return form;
 }
 const actions = label => '<p class="error formerror" role="alert"></p><div class="actions"><button type="button" class="btn cancel">Cancel</button><button class="btn dark">' + label + '</button></div>';
+const origin = now => ['Where do these numbers come from?', '', [...(now === 'demo' ? [['demo', 'Made up for the demo']] : []), ['entered', 'Entered by me'], ['confirmed', 'Confirmed by weighing and measuring'], ['unverified', 'Not checked by anyone yet']]];
+// What the whole page may say about its numbers.
+function honest() {
+  const all = [c.source, ...c.lots.filter(l => !l.off).map(l => l.source)], demo = all.filter(s => s === 'demo').length;
+  return demo === all.length ? 'Example harvest with made-up numbers.' : demo ? 'Some of these numbers are made up for the example.' : all.every(s => s === 'confirmed') ? 'The coordinator marked all numbers as confirmed.' : 'Not all of these numbers are confirmed.';
+}
 function openLot(id) {
   const l = lot(id), i = c.lots.indexOf(l), p = leg(plan(), id);
   const checks = E.HUBS.map(j => {
@@ -245,7 +254,7 @@ function openLot(id) {
       ${field(k + 'gross', 'All straw', 't')}${field(k + 'moisture', 'Moisture', '%')}${field(k + 'soil', 'Keep for soil', 't')}${field(k + 'fodder', 'Keep as fodder', 't')}
       ${field(k + 'a', 'Ready on day')}${field(k + 'b', 'Clear by day')}${field(k + 'x', 'To Briquettes', 'km')}${field(k + 'y', 'To Compost', 'km')}
       ${field(k + 'crop', 'Crop', '', [['Rice', 'Rice'], ['Maize', 'Maize']])}${field(k + 'buyers', 'Agreement with', '', [['XY', 'Both hubs'], ['X', 'Briquettes'], ['Y', 'Compost']])}</div>
-      ${field(k + 'source', 'Where do these numbers come from?', '', [...(l.source === 'demo' ? [['demo', 'Made up for the demo']] : []), ['entered', 'Entered by me'], ['confirmed', 'Confirmed by weighing and measuring'], ['unverified', 'Not checked by anyone yet']])}
+      ${field(k + 'source', ...origin(l.source))}
       <label class="check"><input type="checkbox" name="${k}off" ${l.off ? 'checked' : ''}> Leave this field out of the plan</label>
       <p class="muted" id="spare">To spare: ${t(E.tonnes(l))}</p>${actions('Update plan')}</form>`}`, true);
   if (!c.benchmark) wire(`Field ${id} updated.`).addEventListener('draft', ({ detail: v }) => {
@@ -256,7 +265,7 @@ function openNumbers() {
   if (c.benchmark) return open('Edit numbers', '<p>The benchmark cannot be edited. Go back to your own plan first.</p>');
   open('Edit numbers', `<form><h3>Trucks and hub space</h3><div class="perday">${E.DAYS.map((d, i) => `<fieldset><legend>Day ${d}</legend>${field(`slots.${i}`, 'Trucks')}${field(`caps.${i}.0`, 'Briquettes', 't')}${field(`caps.${i}.1`, 'Compost', 't')}</fieldset>`).join('')}</div>
     <h3>Collection and transport</h3><div class="grid four">${field('collection', 'Collection per tonne', '₹')}${field('fee', 'Fixed cost per trip', '₹')}${field('rate', 'Cost per km', '₹')}${field('radius', 'Longest one-way trip', 'km')}</div>
-    <h3>Hubs</h3><div class="two">${E.HUBS.map(j => `<fieldset><legend>${dot(j)}${HUB[j]}</legend><div class="grid">${field(`sites.${j}.price`, 'Price per tonne', '₹')}${field(`sites.${j}.processing`, 'Processing per tonne', '₹')}${field(`sites.${j}.yield`, 'Product per dry tonne', 't')}${field(`sites.${j}.maxMoisture`, 'Moisture limit', '%')}${field(`sites.${j}.demand`, 'Buys per day, at most', 't')}</div></fieldset>`).join('')}</div>${actions('Update plan')}</form>`);
+    <h3>Hubs</h3><div class="two">${E.HUBS.map(j => `<fieldset><legend>${dot(j)}${HUB[j]}</legend><div class="grid">${field(`sites.${j}.price`, 'Price per tonne', '₹')}${field(`sites.${j}.processing`, 'Processing per tonne', '₹')}${field(`sites.${j}.yield`, 'Product per dry tonne', 't')}${field(`sites.${j}.maxMoisture`, 'Moisture limit', '%')}${field(`sites.${j}.demand`, 'Buys per day, at most', 't')}</div></fieldset>`).join('')}</div>${field('source', ...origin(c.source).map((v, i) => (i === 2 ? v.map(([k, n]) => [k, k === 'confirmed' ? 'Confirmed from bills and agreements' : n]) : v)))}${actions('Update plan')}</form>`);
   wire('Plan updated.');
 }
 function download(name, type, text) {
@@ -274,7 +283,7 @@ function openFiles() {
     const rows = plan().plan.map(([d, id, j]) => { const l = lot(id); return [d, id, l.crop, E.tonnes(l), HUB[j], E.km(l, j), l.moisture, l.a, l.b]; });
     download(`strawslot-schedule-${extra ? `extra-day-${extra}` : 'current-trucks'}.csv`, 'text/csv', [['day', 'field', 'crop', 'tonnes', 'hub', 'one_way_km', 'moisture_pct', 'ready_day', 'last_day'], ...rows].map(r => r.join(',')).join('\r\n')); panel.close();
   };
-  $('#json').onclick = () => { download('strawslot-scenario.json', 'application/json', JSON.stringify({ app: 'StrawSlot', synthetic: true, scenario: c }, null, 2)); panel.close(); };
+  $('#json').onclick = () => { download('strawslot-scenario.json', 'application/json', JSON.stringify({ app: 'StrawSlot', synthetic: [c, ...c.lots].some(v => !v.off && v.source === 'demo'), scenario: c }, null, 2)); panel.close(); };
   $('#load').onclick = () => $('#file').click();
   $('#file').onchange = async e => {
     const f = e.target.files[0]; panel.close(); if (!f) return;
@@ -300,7 +309,7 @@ function render() {
   $('#mode').hidden = !c.benchmark;
   $('#mode').innerHTML = c.benchmark ? 'Benchmark mode. This counts tonnes only. Costs, moisture, crop and distance limits are off. <button id="leave">Go back to your plan</button>' : '';
   if (c.benchmark) $('#leave').onclick = leaveBenchmark;
-  $('footer').textContent = view === 'fires' ? 'Fire records: NASA FIRMS, VIIRS S-NPP. The farms on the other pages are made up.' : 'Example harvest with made-up numbers. Check real weights, moisture, distances and prices before using a plan.';
+  $('footer').textContent = view === 'fires' ? 'Fire records: NASA FIRMS, VIIRS S-NPP. The farms on the other pages are made up.' : honest() + ' Check real weights, moisture, distances and prices before using a plan.';
   if (view === 'plan' || view === 'harvest') $(view === 'plan' ? '#plan-stage' : '#week-stage').prepend($('#scene')); // one map, shared by both pages
   if (view === 'plan') drawPlan(); else if (view === 'harvest') drawWeek(); else if (view === 'fires') drawFires(); else $('#view-' + view).innerHTML = view === 'fields' ? fieldsHTML() : moneyHTML();
   drawInsight(); keepFocus(focus);

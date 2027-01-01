@@ -10,6 +10,8 @@ const fields = ids => (ids.length === 1 ? `Field ${ids[0]}` : `Fields ${ids.join
 const culprits = (w, id) => { const list = w.problems.filter(p => E.broken(c, { ...w, problems: [p] }).some(q => !id || q[1] === id)); return list.length ? list : id ? culprits(w) : w.problems.slice(-1); };
 const STAND = { none: 'No truck', missed: 'Not cleared', tight: 'No spare day', safe: 'Day to spare', cleared: 'Cleared', out: 'Not in the plan' };
 
+// Labels about where numbers come from do not change a plan, so they do not count when two farms are compared.
+const plain = s => JSON.stringify(s, (k, v) => (k === 'source' ? undefined : v));
 function storeWeek() {
   savedWeek = week && { s: JSON.stringify(c), w: week };
   try { savedWeek ? localStorage.setItem(WEEK_KEY, JSON.stringify(savedWeek)) : localStorage.removeItem(WEEK_KEY); } catch { /* private window: keep it for this visit */ }
@@ -17,7 +19,7 @@ function storeWeek() {
 function restoreWeek(scenario) {
   let v = savedWeek;
   if (!v) try { v = JSON.parse(localStorage.getItem(WEEK_KEY)); } catch { /* unreadable: start fresh */ }
-  return v && v.s === JSON.stringify(scenario) && E.validWeek(scenario, v.w) ? v.w : null;
+  try { return v && plain(JSON.parse(v.s)) === plain(scenario) && E.validWeek(scenario, v.w) ? v.w : null; } catch { return null; }
 }
 function setWeek(next, message) {
   const before = week; week = next; storeWeek(); makeOffer(); hideToast(); render();
@@ -103,7 +105,7 @@ function weekPanelHTML(w, next) {
     const less = before.margin - after.margin, notes = changeNotes(w, next);
     return `${pips}<h1>${cause.length > 1 ? `${cause.length} problems hit the plan` : E.tell(last)}</h1>${w.problems.length > 1 ? `<ul class="moves all">${w.problems.map(p => `<li>${E.tell(p)}</li>`).join('')}</ul>` : ''}
       <ol class="helpers"><li><h2>Watcher</h2><p>${short ? `There are not enough trucks on Day ${last.day} for ${fields(names)}.` : `${names.length === 1 ? 'This trip' : 'These trips'} cannot run as planned: ${fields(names)}.`}</p></li>
-      <li><h2>Planner</h2><fieldset class="options"><legend class="hide">Choose a new plan</legend>${options}</fieldset>${next.length ? '' : '<p class="stop"><b>No workable plan is left</b> for the days ahead. Every trip breaks a rule.</p>'}${moves ? `<ul class="moves">${moves}</ul>` : ''}<p>${Math.abs(less) < .5 ? 'The plan is worth the same as the promised one.' : `The plan is now worth ${rs(Math.abs(less))} ${less > 0 ? 'less' : 'more'} than the promised one.`} Farmers whose trips can still run keep a pickup. The farmers affected come next, before anyone new.</p></li>
+      <li><h2>Planner</h2><fieldset class="options"><legend class="hide">Choose a new plan</legend>${options}</fieldset>${next.length ? '' : `<p class="stop">${offer.results.some((r, i) => i && E.offered(offer, offer.off, i) && r.plan.length > w.done.length) ? '<b>No trip can run with the trucks you have.</b> One more truck would help.' : '<b>No workable plan is left</b> for the days ahead. Every trip breaks a rule or loses money.'}</p>`}${moves ? `<ul class="moves">${moves}</ul>` : ''}<p>${Math.abs(less) < .5 ? 'The plan is worth the same as the promised one.' : `The plan is now worth ${rs(Math.abs(less))} ${less > 0 ? 'less' : 'more'} than the promised one.`} Farmers whose trips can still run keep a pickup. The farmers affected come next, before anyone new.</p></li>
       <li><h2>Assessment ${tag('ai')}</h2>${adviser()}</li>
       <li><h2>Messenger</h2><p>${notes.length} ${notes.length === 1 ? 'message is' : 'messages are'} ready. <button class="link" id="preview">Read first</button></p></li></ol>
       <div class="go"><button class="btn dark" id="approve">${next.length ? 'Approve new plan' : 'Approve: cancel all pickups'}</button><button class="btn" id="report">Report another problem</button><button class="btn" id="cancel-problem">Cancel report</button></div>
@@ -146,7 +148,7 @@ function drawWeek() {
   on('notes', () => openNotes('Messages', [...c.lots.map(l => farmerNote(l, w, next)).filter(Boolean).sort((a, b) => (a.kind === 'none' ? 0 : 1) - (b.kind === 'none' ? 0 : 1)), ...(next.some(p => p[0] === w.now) ? [{ kind: 'driver', day: w.now, legs: next.filter(p => p[0] === w.now) }] : [])], true));
   on('cancel-problem', () => {
     let back = beforeReport; beforeReport = undefined; // after a reload nobody knows what the last report was: take back the latest problems until the plan works again
-    if (back === undefined) { back = week; while (back.problems.length && E.broken(c, back).length) back = { ...back, problems: back.problems.slice(0, -1) }; if (!back.problems.length && back.now === 1) back = null; }
+    if (back === undefined) { back = week; while (back.problems.length && E.broken(c, back).length) back = { ...back, problems: back.problems.slice(0, -1) }; }
     setWeek(back);
   });
   on('preview', () => openNotes('Messages to send', changeNotes(week, next), false));

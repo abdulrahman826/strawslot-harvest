@@ -210,11 +210,25 @@ A9, A10, A11 and A13 still hold. The rest was replaced by the rule-based agent b
 | E10 | Without humidity, no damp-day prediction. | Without it the model was much worse than "like today". | A weak guess |
 | E11 | The drying curve is called a prototype. It comes from three published averages and gives a range. | One field, another soil, no raw data. | Calling it trained |
 | E12 | Readiness never changes the plan. It says: ready, measure, wait, or unlikely in time. | A prototype must not move trucks. The next step is a measurement. | Feeding it to the planner |
-| E13 | Each field carries the origin of its numbers: demo, entered, confirmed, or unverified. An edited demo field becomes "entered". | A plan is only as good as its numbers, and people must see which are real. | One note for the whole page |
-| E14 | A record of a real pickup is "real" only if the field's numbers were entered or confirmed. All others are practice records, counted apart. | Made-up fields must never become evidence. | One list with a filter |
+| E13 | Each field carries the origin of its numbers: demo, entered, confirmed, or unverified. An edited demo field becomes "entered". Trucks, hubs, prices and costs carry one label together. | A plan is only as good as its numbers, and people must see which are real. | One note for the whole page |
+| E14 | A record of a real pickup is "real" only if somebody marked the field's numbers as weighed and measured. All others are practice records, counted apart. | Made-up fields must never become evidence. | One list with a filter |
 | E15 | Records are compared with the trips that were promised first, not with the last new plan. | Otherwise every re-plan would hide a broken promise. | The latest plan |
 | E16 | The app does not learn on its own. A person runs `dry_test/fit.py` on a saved file. It needs 30 real pickups on 6 dates, and keeps the newest dates for the test. | A model that changes itself without a test cannot be trusted. | Silent updates |
 | E17 | The coordinator confirms a record with a tick box. The page says that there is no login. | There is no server and no account, so this is only their word. | Pretending to check identity |
 | E18 | Fire patterns are plain counts by ten days, season and nearest town. | They answer "when" and "where" without another model. | A new map module |
 | E19 | The page says that fewer detections do not prove less burning. | Since about 2022 much burning happens after the satellite has passed. | A falling curve without the warning |
 | E20 | No graph network, language model or camera was added for show. | None of them solves a problem here better than what exists. | Buzzwords |
+
+**Changes after the independent review**
+
+| # | Decision | Why |
+|---|---|---|
+| E21 | Labels do not count when a saved harvest is matched with the farm. | A harvest saved by the older version was deleted on the first visit, and marking a field as confirmed ended the harvest. |
+| E22 | A real change of numbers asks first if a harvest is running. | Finished trips and reports must not disappear after one click. |
+| E23 | A promised trip that would now lose money counts as affected. | The planner already dropped it, but the farmer was missing from the warning. |
+| E24 | "No trip can run with the trucks you have" and "no workable plan is left" are two different texts. | The second one stood beside an offer that did work. |
+| E25 | The app uses exactly the damp-day model that was tested. We also write down that the test years took part in choosing it. | The shipped one had been refitted on all years, and decision trees were better on the years meant for choosing. |
+| E26 | 200 tight cases were added to the test of the goals. | In the first 400, "most farmers" and "balance" never differed from "most money", so they proved little. |
+| E27 | Records are read again before each save. | Two open tabs could overwrite each other. |
+| E28 | The table of all goals stays, even when all plans are the same. | For the example with the Day 4 truck they are. The page says so. |
+| E29 | The question "Compare an extra truck on each day" also reads the chosen plan. | A random run found that the agent could stop with an error after an edit, or say that no plan works when one did. |
