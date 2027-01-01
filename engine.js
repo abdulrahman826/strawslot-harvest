@@ -279,16 +279,18 @@ function createEngine() {
       return legs.length - lost.length > x.slots[d - 1] ? legs : lost;
     });
   }
-  // Index 0 is the best plan for the days left. Index d adds one more truck on day d (null when no truck can run that day).
-  function replan(c, w) {
+  // Index 0 is the best plan for the days left. Index d adds one more truck on day d (null when no truck can run that day, or when day d is not in more).
+  function replan(c, w, more = DAYS) {
     const x = remaining(c, w), off = broken(c, w), firm = w.plan.filter(p => !off.includes(p));
     const day = (d, n) => dayChoices(x, d, n, w.plan, firm), base = x.slots.map((n, i) => day(i + 1, n));
-    const now = search(x, base), open = d => d >= w.now && !w.problems.some(p => p.type === 'rain' && p.day === d);
+    const now = search(x, base), open = d => more.includes(d) && d >= w.now && !w.problems.some(p => p.type === 'rain' && p.day === d);
     const results = [now, ...DAYS.map(d => (open(d) ? search(x, base.map((v, i) => (i + 1 === d ? day(d, x.slots[i] + 1) : v))) : null))];
     results.forEach((r, i) => { if (r && !check(x, r, i)) throw new Error('A new plan failed its own safety check.'); });
     const gains = results.map(r => (r ? r.margin - now.margin : 0)), top = Math.max(...gains);
     return { results: results.map(r => r && score(c, [...w.done, ...r.plan])), gains, best: top >= 0.5 ? gains.findIndex(g => top - g < 0.5) : 0 };
   }
+  // A new plan is offered when it earns more, or saves more of the farmers who were hit (off), than the trucks there are.
+  const offered = (o, off, i) => !!o.results[i] && (!i || o.gains[i] >= .5 || off.filter(p => o.results[i].plan.some(q => q[1] === p[1])).length > off.filter(p => o.results[0].plan.some(q => q[1] === p[1])).length);
   // Where one farmer stands. plan: the trips still ahead.
   function standing(c, w, plan, l) {
     const did = w.done.find(p => p[1] === l.id), leg = plan.find(p => p[1] === l.id);
@@ -317,7 +319,7 @@ function createEngine() {
   }
 
   return { seed, validate, RULES, soilKept, tonnes, intake, blocks, score, solve, run, check, advise,
-    changes, whyHeld, dayText, whatIfs, rulesOfThumb, analyse, startWeek, remaining, broken, replan, standing, finishDay, validWeek, canReport, PROMISE, km, sum, DAYS, HUBS, IDS, CO2, TRUCK };
+    changes, whyHeld, dayText, whatIfs, rulesOfThumb, analyse, startWeek, remaining, broken, replan, offered, standing, finishDay, validWeek, canReport, PROMISE, km, sum, DAYS, HUBS, IDS, CO2, TRUCK };
 }
 globalThis.createEngine = createEngine;
 globalThis.Engine = createEngine();

@@ -42,9 +42,11 @@ All farm, price and plan numbers are synthetic, and the app says so on screen. O
 | U2 | Keep the leaf logo, deep green and Manrope type. | Judges should recognise the product from the video. | New brand |
 | U3 | Straw gold is used only for the extra truck. | One colour means one thing. | Decorative gold |
 | U4 | Hubs always show a name as well as a colour. | Works for colour-blind users and in print. | Colour only |
-| U5 | One light theme. | The scene is rendered in daylight, and a projector suits light screens. | Dark mode |
+| U5 | One theme: a deep green band at the top of every page, light cards below. Print stays white. (Changed 1 January 2027, before it was all light.) | The farm picture stands out on the dark band, and tables stay easy to read on light cards. | A dark mode switch |
 | U6 | Trucks move only when the user presses play. With reduced motion on, playback steps through still pictures. | Motion should explain something. | Looping decoration |
 | U7 | Edits save in this browser, and one step can be undone. | A refresh during a demo must not lose work. | Save buttons, accounts |
+| U8 | Bright lime is for the main button and the open page only. Gold still means the extra truck. | One clear next step on every page. | Several button colours |
+| U9 | Below 960 pixels the page names move to a second row, and the header no longer stays on top. | The new header was wider than small tablet screens. | Hiding pages behind a menu |
 
 ## 3D scene (Blender)
 
@@ -56,6 +58,9 @@ All farm, price and plan numbers are synthetic, and the app says so on screen. O
 | B4 | Truck rendered at many headings, loaded and empty. A second render without bales is shown inside each collected field. | Bales can disappear when collected and the truck can drive in both directions. | Moving dots |
 | B5 | Blender exports the road and field positions to the page. | Labels and trucks line up exactly with the picture. | Placing labels by hand |
 | B6 | The map is marked "not to scale". | The distances in the data cannot all fit on one flat map. | Pretending it is geographic |
+| B7 | The same farm is also rendered from low angles in evening light, for the top of Fields and Money. | More realism without new models. The numbers stay on the calm, dark side. | Stock photos |
+| B8 | Small renders of bales, a truck, sun, cloud and rain sit next to the matching words and numbers. | Quicker to read at a glance. The text always says it too. | Icons alone |
+| B9 | The hub names sit on the roofs, and parked trucks and tractors stand off the roads. | Nothing drawn on the picture can be mistaken for a planned trip. | Trucks parked on the routes |
 
 ## Changes after review
 
@@ -107,7 +112,7 @@ Answers the farmer's own question: "Will my field be clear in time to sow wheat?
 | H5 | An unchanged trip counts as ₹500 extra in the search. This is **an assumption**. The money shown never includes it. | Small gains should not move people around. | Moving anybody for one rupee |
 | H6 | Three problems can be reported: rain, one truck down, a hub closed. Each covers one day. | These are the common ones, and they can be combined. | Live weather or vehicle tracking |
 | H7 | Three helpers, **Watcher**, **Planner** and **Messenger**, notice the problem, find the plan and write the messages. A person approves. | Clear roles, and nobody is told anything by mistake. | Acting without approval |
-| H8 | The helpers follow fixed rules. The page says so and does not call them AI. | It is true, it works offline, and every step can be checked. | A language model, which could invent a date |
+| H8 | Watcher, Planner and Messenger follow fixed rules. The page says so and does not call them AI. Since 1 January an AI **Adviser** can stand beside them (see AI layer). | It is true, it works offline, and every step can be checked. | A language model that plans or writes messages, which could invent a date |
 | H9 | Messages in English, Hindi and Punjabi, with Copy and WhatsApp buttons. No phone numbers are stored. | Farmers already use WhatsApp, and the user picks the person and presses send. | Automatic sending |
 | H10 | No money figure for sowing late. | No source was checked well enough to state one. | A guessed loss |
 | H11 | Colour, marker shape and text all show the status. Cleared fields become young wheat, rendered in Blender. | Colour alone fails some users. | Colour only |
@@ -130,3 +135,26 @@ The Hindi and Punjabi wording has **not** been checked by a native speaker. The 
 | F2 | Show the hits and misses of every evening, and all five tested years. | A judge can check the claim. | One headline number |
 | F3 | Keep it apart from the example plan. | The farms are made up and have no place on a real map. | Mixing real and made-up data |
 | F4 | It points to areas about 10 km wide, never to farmers. | It supports planning, not blame. | Naming likely burners |
+
+## AI layer (1 January 2027)
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| A1 | The language model chooses analyses, compares options and explains. The exact planner still makes every plan. | A model can miscount trucks. The planner cannot, and its plans are checked. | A model that writes schedules |
+| A2 | The adviser sits inside Plan, Harvest, Fields, Money and Fires. One small Ask panel is the only free text. | Advice belongs next to the decision. | A chatbot or an AI tab |
+| A3 | Eleven read-only tools. Nothing can approve, save or send. | The worst a wrong call can do is waste time. | A tool that applies a plan |
+| A4 | The model can recommend only an option number that exists, that a tool has shown in this session, and that passes the separate check. The page then shows **its own** plan for that number. | A wrong answer cannot put a wrong plan on screen. | Trusting the plan in the model's text |
+| A5 | Every number in the answer must be in a tool result. Two repairs are allowed, then no advice is shown. | Invented figures are the main danger. Meaning is not checked, so the page says the wording can be wrong. | Showing unchecked text |
+| A6 | A small Node server with no packages holds the key and runs the agent. It listens on this computer only, and serves only listed files. | A key in browser code can be copied by anyone. | Calling the model from the page |
+| A7 | Any service with an OpenAI-style address. Only `ai/provider.js` knows about it. | No lock-in, and a local model works. | One vendor's package |
+| A8 | Without a model the planner works as before, also by double-click. Failures are shown as failures. | A demo must survive bad internet, and text from a template must not pass as AI. | Canned advice as a fallback |
+| A9 | Rain is predicted from the date and whether it rained the day before. A local forecast replaces it when entered. | Tested on 2021 to 2025: 13.7% better than the calendar for the next day, about 1% after that. A weather model scored better (16.4%), but needs readings that a coordinator does not have. | Claiming a good four-day forecast |
+| A10 | The value under rain is found by following all wet and dry stories and planning again after each rain day. | It matches what a coordinator would do, and uses the same exact planner. | Multiplying the gain by a dry-day chance |
+| A11 | No learning from the 12 example fields. | They are made up. A model trained on them would only learn our own inventions. | A "field readiness" score with an invented accuracy |
+| A12 | The Plan page and a reported problem ask the adviser by themselves, once per situation. Other pages wait for a click. | Useful at the two decision points, without spending calls everywhere. | Asking after every click |
+| A13 | One rule, `offered()` in `engine.js`, decides which new plans exist for the page, the tools and the adviser. | The review found that the adviser could select an extra truck that brought ₹0 and that the page did not list. | Two lists that must be kept equal by hand |
+| A14 | The answer checks read figures, option, sources, headline and fixed phrases. Figures from a what-if need "if" in the sentence. Denials such as "not guaranteed" are allowed. | The review found wrong answers that passed and honest ones that were refused. | A second model as judge, which could be wrong too |
+| A15 | The page says: "Its figures were checked. Its wording can still be wrong." | A true number can stand in a false sentence, and code cannot see that. | Saying that the numbers match, which promises too much |
+| A16 | A question is stopped when its situation changes. | Old questions blocked new ones for up to 90 seconds. | Letting them finish |
+
+**Not shown yet:** a run with a real model. All agent tests use a scripted stand-in.

@@ -12,7 +12,7 @@ function drawFires() {
       <div class="player"><label class="slide" for="fire-day"><span id="fire-date"></span><input type="range" id="fire-day" min="0" max="${FIRE.days.length - 1}" value="${fireDay}"></label><label class="check"><input type="checkbox" id="fire-truth"> Show the fires that followed</label></div>
       <p class="muted">Brighter glow means higher risk. A dark outline marks the ${FIRE.visit} chosen squares. Bigger blue dots mean more detected fires.</p></div>
       <div class="advice"><h1>Where straw may burn next</h1><p>These are real NASA satellite records from 2021. Each evening, a simple rule picks ${FIRE.visit} of ${FIRE.squares.length} squares, about 10 km wide, for the next three days.</p>
-      <p class="result" id="fire-result" aria-live="polite"></p><h2>Tested on years it had not seen</h2>
+      <p class="result" id="fire-result" aria-live="polite"></p><div id="fire-ai"></div><h2>Tested on years it had not seen</h2>
       ${table([['Year'], ['Random', 1], ['Simple rule', 1], ['Graph network', 1]], [[2021, 9.7, 30.1, 31.6], [2022, 9.9, 35.3, 37.1], [2023, 9.9, 35.9, 37.1], [2024, 9.8, 34.5, 34.8], [2025, 10.3, 31.6, 33]].map(([y, ...v]) => [y, ...v.map(n => `${n.toFixed(1)}%`)]))}
       <p class="muted">Share of detected fires inside the chosen squares. The graph neural network adds little, so StrawSlot uses the simple rule: recent fires here, and fires here on these dates in the last two years.</p></div></div>
       <div class="cards three"><section class="card"><h2>How to use it</h2><p>A cooperative could send its first trucks to the outlined squares. It points to areas, never to a farmer.</p></section>
@@ -23,6 +23,7 @@ function drawFires() {
     fireArt = new Image(); fireArt.onload = paintFires; fireArt.src = 'assets/burning.webp';
     new ResizeObserver(paintFires).observe(el.querySelector('canvas'));
   }
+  $('#fire-ai').innerHTML = ai.ready ? adviser({ shown: extra, label: 'What does this mean for my plan?', quiet: true }) : '';
   paintFires();
 }
 function paintFires() {

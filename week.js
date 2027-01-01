@@ -1,5 +1,5 @@
 /* Harvest: run the days one by one, warn farmers early, and re-plan when something goes wrong.
-   Three helpers (Watcher, Planner, Messenger) follow fixed rules. Nothing changes until the user approves. */
+   Three helpers (Watcher, Planner, Messenger) follow fixed rules. The Adviser is the AI model (ai.js). Nothing changes until the user approves. */
 'use strict';
 const WEEK_KEY = 'strawslot.week.v1';
 let week = null, offer = null, lang = 'en', savedWeek = null; // week stays null until the first day is run or a problem is reported
@@ -96,16 +96,17 @@ function standReason(l, w, next) {
 function weekPanelHTML(w, next) {
   const by = code => c.lots.filter(l => E.standing(c, w, next, l).code === code).map(l => l.id), none = by('none'), pips = `<ol class="pips" aria-label="${w.now > 4 ? 'All four days are finished' : `Day ${w.now} of 4`}">${E.DAYS.map(d => `<li class="${d < w.now ? 'past' : d === w.now ? 'now' : ''}">Day ${d}</li>`).join('')}</ol>`;
   if (offer) {
-    const now = offer.results[0], before = E.score(c, [...w.done, ...w.plan]), after = offer.results[offer.pick], names = offer.off.map(p => p[1]), saved = r => r.plan.filter(p => names.includes(p[1])).length, last = w.problems.at(-1), short = last.type === 'truck' && E.remaining(c, w).slots[last.day - 1];
+    const now = offer.results[0], before = E.score(c, [...w.done, ...w.plan]), after = offer.results[offer.pick], names = offer.off.map(p => p[1]), last = w.problems.at(-1), short = last.type === 'truck' && E.remaining(c, w).slots[last.day - 1];
     const moves = E.changes(c, { plan: w.plan }, { plan: next }).map(({ id, from, to }) => `<li><b>Field ${id}</b> ${!to ? 'loses its truck' : !from ? `gets a truck on Day ${to[0]}` : from[0] === to[0] ? `goes to ${HUB[to[2]]} instead` : `moves from Day ${from[0]} to Day ${to[0]}`}</li>`).join('');
-    const options = offer.results.map((r, i) => (r && (!i || offer.gains[i] >= .5 || saved(r) > saved(now)) ? `<label><input type="radio" name="offer" id="offer-${i}" value="${i}" ${i === offer.pick ? 'checked' : ''}><span>${i ? `Add one more truck on Day ${i}` : 'Use the trucks you have'}</span><span>${t(r.tonnes)}</span><b>${i ? offer.gains[i] >= 0 ? `+${down(offer.gains[i])}` : `−${rs(-offer.gains[i])}` : rs(now.margin)}</b></label>` : '')).join('');
+    const options = offer.results.map((r, i) => (E.offered(offer, offer.off, i) ? `<label><input type="radio" name="offer" id="offer-${i}" value="${i}" ${i === offer.pick ? 'checked' : ''}><span>${i ? `Add one more truck on Day ${i}` : 'Use the trucks you have'}</span><span>${t(r.tonnes)}</span><b>${i ? offer.gains[i] >= 0 ? `+${down(offer.gains[i])}` : `−${rs(-offer.gains[i])}` : rs(now.margin)}</b></label>` : '')).join('');
     const less = before.margin - after.margin, notes = changeNotes(w.plan, next, [w.problems.at(-1)]);
     return `${pips}<h1>${problemText(w.problems.at(-1))}</h1>
       <ol class="helpers"><li><h2>Watcher</h2><p>${short ? `There are not enough trucks on Day ${last.day} for ${fields(names)}.` : `${names.length === 1 ? 'This trip' : 'These trips'} cannot run as planned: ${fields(names)}.`}</p></li>
       <li><h2>Planner</h2><fieldset class="options"><legend class="hide">Choose a new plan</legend>${options}</fieldset>${moves ? `<ul class="moves">${moves}</ul>` : ''}<p>${Math.abs(less) < .5 ? 'The plan is worth the same as before.' : `The plan is now worth ${rs(Math.abs(less))} ${less > 0 ? 'less' : 'more'} than before.`} Farmers whose trips can still run keep a pickup. The farmers affected come next, before anyone new.</p></li>
+      ${ai.ready ? `<li><h2>Adviser ${tag('ai')}</h2>${adviser({ auto: true })}</li>` : ''}
       <li><h2>Messenger</h2><p>${notes.length} ${notes.length === 1 ? 'message is' : 'messages are'} ready. <button class="link" id="preview">Read first</button></p></li></ol>
       <div class="go"><button class="btn dark" id="approve">Approve new plan</button><button class="btn" id="cancel-problem">Cancel report</button></div>
-      <p class="muted">The helpers follow fixed rules, and every plan is checked. Nothing changes until you approve.</p>`;
+      <p class="muted">${ai.ready ? 'The Adviser is an AI model. The other helpers follow fixed rules,' : 'The helpers follow fixed rules,'} and every plan is checked. Nothing changes until you approve.</p>`;
   }
   const late = by('missed'), cleared = by('cleared'), live = c.lots.filter(l => E.standing(c, w, next, l).code !== 'out').length;
   if (!live) return `${pips}<h1>No fields are in this plan</h1><p>Every field is left out or has no straw to spare. Add one back on the <a href="#fields">Fields</a> page.</p>`;
@@ -174,4 +175,4 @@ function openReport() {
     setWeek(next, hurt ? null : `${problemText(p)}. No pickup is affected, so the plan stays.`); if (hurt) scrollTo(0, 0);
   };
 }
-document.addEventListener('change', e => { if (e.target.name === 'offer') { offer.pick = +e.target.value; drawWeek(); } });
+document.addEventListener('change', e => { if (e.target.name === 'offer') { offer.pick = +e.target.value; drawWeek(); drawInsight(); } });

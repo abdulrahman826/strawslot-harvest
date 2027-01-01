@@ -1,5 +1,5 @@
 """Builds and renders every StrawSlot picture from code. No downloaded models or textures.
-blender -b --factory-startup -P blender/scene.py -- <map|wheat|region|truck|props> <out_dir> [scale] [samples]
+blender -b --factory-startup -P blender/scene.py -- <map|wheat|region|truck|props|banner|weather> <out_dir> [scale] [samples]
 """
 import bpy, sys, math, json
 from pathlib import Path
@@ -282,6 +282,29 @@ def truck(loaded):
             V, F = rounded_box((.05, 2.14, 2.5), .16, 6); b.add('rubber', V + [x, 0, 2.27], F, srgb('3b3f3a'), True)
     return b.finish('loaded' if loaded else 'empty')
 
+def tractor():
+    """Faces +x, about 3.4 units long, pulling a harrow."""
+    b = Build()
+    def box(size, at, color, m='paint', r=.06):
+        V, F = rounded_box(size, r, 4); b.add(m, V + np.array(at), F, srgb(color), True)
+    box((1.7, .72, .6), (.85, 0, 1.05), 'c8321f', r=.14); box((.9, 1.0, .3), (-.45, 0, .95), 'c8321f'); box((.5, .5, .5), (-.5, 0, 1.3), '22262a', 'rubber')
+    box((1.35, 1.25, .08), (-.4, 0, 2.3), 'e9e5d8'); box((.05, .6, .4), (1.71, 0, 1.0), '20262a', 'rubber', .02)
+    for x in (-1., .2):
+        for y in (-.55, .55): box((.06, .06, 1.3), (x, y, 1.65), '2a2e31', 'metal', .02)
+    V, F = cylinder(.05, .05, .9, 10); b.add('metal', V + [1.2, .2, 1.3], F, srgb('3a3d3f'), True)
+    for x, r, w in ((-.45, .78, .42), (1.35, .46, .28)):
+        V, F = cylinder(r, r, w, 32); Hc, G = cylinder(r * .55, r * .5, w + .03, 20)
+        for s in (-1, 1):
+            rot = lambda P: np.stack([P[:, 0], P[:, 2] * s, P[:, 1] * -s], 1)
+            b.add('rubber', rot(V) + [x, s * .42, r], F, srgb('1c1d1e'), True); b.add('paint', rot(Hc) + [x, s * .42, r], G, srgb('e3b33a'), True)
+    for x in (-1.7, -2.3): box((.1, 2.8, .1), (x, 0, .45), '3d6b8c', 'metal', .02)
+    for y in np.linspace(-1.3, 1.3, 9): box((.06, .06, .45), (-1.7 - .6 * (int(y * 10) % 2), y, .25), '55595c', 'metal', .02)
+    return b.finish('tractor')
+
+def park(objs, p, q, turned=0.):
+    x0, y0 = warp(p, q); x1, y1 = warp(p + 1, q)
+    for o in objs: o.location = (x0, y0, .08); o.rotation_euler = (0, 0, math.atan2(y1 - y0, x1 - x0) + math.radians(turned))
+
 # ---------- hubs ----------
 def shed(b, frame, p, q, size, wall, roof, open_sides=False, along='p'):
     """A gabled building with a corrugated roof. frame maps local farm coordinates to the world."""
@@ -384,7 +407,11 @@ def farm(sown=False):
     b.add('soil', np.stack([x.ravel(), y.ravel(), np.full(x.size, -.02)], 1), grid(n, n), srgb('7f7d54') * (1 + .16 * np.sin(x.ravel() / 6 + 2 * np.sin(y.ravel() / 9)))[:, None], True)
     roads = [line(p, -75, p, 75) for p in ROADS_P] + [line(-90, q, 90, q) for q in (-15, 15)] + [line(-30, -6, 30, -6)]
     for r in roads: ribbon(b, 'soil', r, ROAD + 1.1, .03, 'a08e6d')
-    for i, r in enumerate(roads): ribbon(b, 'road', r, ROAD, .07 + .004 * i, '7b756a')
+    for i, r in enumerate(roads): ribbon(b, 'road', r, ROAD, .07 + .004 * i, '625f5b')
+    for r in roads:                              # broken line in the middle of the road
+        T = np.gradient(r, axis=0); S = np.array([[-.55, -.055, 0], [.55, -.055, 0], [.55, .055, 0], [-.55, .055, 0]])
+        i = [k for k in range(0, len(r), 6) if not any(o is not r and np.hypot(*(o - r[k]).T).min() < 2.6 for o in roads)]   # none at a crossing
+        at, way = r[i], np.arctan2(T[i, 1], T[i, 0]); b.scatter('paint', S, [[0, 1, 2, 3]], np.c_[at, np.full(len(at), .1)], way, np.ones(len(at)), np.tile(srgb('cfc8b4'), (len(at), 1)))
     # harvested fields of the plan
     for k, (p, s) in SPOTS.items():
         lo, hi = sorted((s * (LOT_Q - LOT_D / 2), s * (LOT_Q + LOT_D / 2)))
@@ -470,6 +497,11 @@ def farm(sown=False):
     xy = xy[near]; n = len(xy); V, F = tuft(8, .3, .18, .022)
     b.scatter('grass', V, F, np.concatenate([xy, np.full((n, 1), .02)], 1), rng.uniform(0, 6, n), rng.uniform(.6, 1.6, n), tint('8c9a4a', n, .2))
     return b.finish('farm')
+
+def extras():
+    """Things that stand still in the yards and fields. They never touch a road or a field of the plan."""
+    park(truck(False), -8.2, -1.6, 180); park(truck(True), 8.4, -2.2, 0); park(tractor(), -47, 25, 0); park(tractor(), 44.5, -36.5, 180)
+    b = Build(); x, y = warp(-24.6, -1.6); C, R = stack((4, 2), 3, TURN, (x, y, .05)); bales(b, C, R, STRAW, 90, True, 4, .32, .02); b.finish('yardbales')
 
 def lot_bales(k):
     p, s = SPOTS[k]; b = Build(); color = STALK if k in MAIZE else STRAW
@@ -561,13 +593,13 @@ def setup(w, h, transparent=False):
     try: s.view_settings.look = 'AgX - Medium High Contrast'
     except TypeError: pass
     s.view_settings.exposure = .25
-    sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 4.9; sun.angle = math.radians(1.2); sun.color = (1, .87, .70)
+    sun = bpy.data.lights.new('sun', 'SUN'); sun.energy = 5.6; sun.angle = math.radians(1.4); sun.color = (1, .82, .60)
     o = bpy.data.objects.new('sun', sun); s.collection.objects.link(o)
     from mathutils import Vector
     o.rotation_euler = Vector((.80, .34, -.62)).to_track_quat('-Z', 'Y').to_euler()     # light from the front left
     world = s.world or bpy.data.worlds.new('w'); s.world = world; world.use_nodes = True
     bg = next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND')
-    bg.inputs['Color'].default_value = (.56, .7, .92, 1); bg.inputs['Strength'].default_value = .62
+    bg.inputs['Color'].default_value = (.50, .66, .95, 1); bg.inputs['Strength'].default_value = .58
 
 def ortho(span, w, h, center=(0, 0)):
     cam = bpy.data.cameras.new('cam'); cam.type = 'ORTHO'; cam.ortho_scale = span if w >= h else span * h / w; cam.clip_end = 1000
@@ -585,7 +617,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 HEADINGS, COLS, CELL, LEFT = 36, 6, 14.0, 1.6      # trucks sit left in their cell to leave room for the shadow
 
 if STAGE == 'map':
-    farm(); heaps = [o for k in SPOTS for o in lot_bales(k)]
+    farm(); extras(); heaps = [o for k in SPOTS for o in lot_bales(k)]
     setup(W, H); ortho(SPAN, W, H)
     shoot('full.png')
     for o in heaps: o.hide_render = True
@@ -593,7 +625,7 @@ if STAGE == 'map':
     lots = {}
     for k, (p, s) in SPOTS.items():
         x, y = warp(p, s * LOT_Q); sx, sy = screen(x, y, 1); lots[k] = [round(float(sx) / W, 5), round(float(sy) / H, 5)]
-    hubs = {j: [round(float(v), 5) for v in (lambda a: (a[0] / W, a[1] / H))(screen(*warp(p, -1.7), 0))] for j, p in HUB_P.items()}
+    hubs = {j: [round(float(v), 5) for v in (lambda a: (a[0] / W, a[1] / H))(screen(*warp(*at), 3.6))] for j, at in {'X': (-17.5, 4.2), 'Y': (19.4, 5.6)}.items()}   # names sit on the roofs
     plots = {}                                   # outline of each field, used to swap bales for bare stubble
     for k, (p, s) in SPOTS.items():
         t = np.linspace(-1, 1, 7); w, d, c = LOT_W / 2, LOT_D / 2, s * LOT_Q
@@ -603,7 +635,7 @@ if STAGE == 'map':
     (OUT / 'scene.js').write_text('// Written by blender/scene.py\nglobalThis.SCENE=' + json.dumps(data, separators=(',', ':')) + ';\n')
 
 if STAGE == 'wheat':
-    farm(True); setup(W, H); ortho(SPAN, W, H); shoot('wheat.png')
+    farm(True); extras(); setup(W, H); ortho(SPAN, W, H); shoot('wheat.png')
 
 if STAGE == 'region':
     text = (Path(__file__).parent.parent / 'assets/fire.js').read_text()
@@ -641,6 +673,52 @@ if STAGE == 'props':
     def briq(b): briquettes(b, 420, (0, 0, 0), 1.75, 1.15, 1.5)
     def comp(b): mound(b, I, 0, 0, 5.2, 3.2, 1.35, '46321f')
     for name, make, eye, target in (('rice', lambda b: rice(b, STRAW), (4.9, -11.6, 5.9), (.95, .2, .55)), ('maize', lambda b: rice(b, STALK), (4.9, -11.6, 5.9), (.95, .2, .55)),
-                                    ('briquettes', briq, (2.6, -7.6, 4.2), (0, 0, .5)), ('compost', comp, (3.2, -12.2, 5.6), (0, 0, .35))):
-        b = Build(); make(b); made = b.finish(name); view(eye, target); shoot(name + '.png')
+                                    ('briquettes', briq, (2.6, -7.6, 4.2), (0, 0, .5)), ('compost', comp, (3.2, -12.2, 5.6), (0, 0, .35)), ('truck', None, (9.9, -12.4, 5.2), (.9, .3, 1.25))):
+        b = Build(); made = (make(b), b.finish(name))[1] if make else truck(True); view(eye, target); shoot(name + '.png')
+        for o in made: bpy.data.objects.remove(o)
+
+if STAGE == 'banner':                            # the same farm seen from low down, late in the day
+    from mathutils import Vector
+    farm(); extras()
+    for k in SPOTS: lot_bales(k)
+    b = Build(); b.add('soil', np.array([[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]]) * [900, 900, 0] + [0, 0, -.06], [[0, 1, 2, 3]], srgb('7d8a4e'))
+    for y, n in ((82, 46), (104, 54)):
+        for x in np.linspace(-130, 130, n): tree(b, x + rng.normal(0, 1.5), y + rng.normal(0, 3), rng.uniform(5, 8.5), rng.choice(['round', 'tall']))
+    b.finish('far')
+    setup(2400, 640); s = bpy.context.scene
+    sun = bpy.data.objects['sun']; sun.data.energy = 6.5; sun.data.angle = math.radians(2); sun.data.color = (1, .70, .40); sun.rotation_euler = Vector((.70, .56, -.40)).to_track_quat('-Z', 'Y').to_euler()
+    t = s.world.node_tree; bg = next(n for n in t.nodes if n.type == 'BACKGROUND'); co, sep, ramp = t.nodes.new('ShaderNodeTexCoord'), t.nodes.new('ShaderNodeSeparateXYZ'), t.nodes.new('ShaderNodeValToRGB')
+    t.links.new(co.outputs['Generated'], sep.inputs[0]); t.links.new(sep.outputs['Z'], ramp.inputs[0]); t.links.new(ramp.outputs[0], bg.inputs['Color'])
+    e = ramp.color_ramp.elements; e[0].position, e[0].color = 0., (1, .66, .36, 1); e[1].position, e[1].color = .30, (.36, .55, .85, 1); bg.inputs['Strength'].default_value = .8
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 60, 11)); haze = bpy.context.object; haze.scale = (520, 420, 24)
+    m = bpy.data.materials.new('haze'); m.use_nodes = True; N = m.node_tree.nodes; N.clear(); v, o = N.new('ShaderNodeVolumeScatter'), N.new('ShaderNodeOutputMaterial')
+    v.inputs['Density'].default_value = .0013; v.inputs['Anisotropy'].default_value = .5; v.inputs['Color'].default_value = (1, .86, .68, 1); m.node_tree.links.new(v.outputs[0], o.inputs['Volume']); haze.data.materials.append(m)
+    cam = bpy.data.cameras.new('cam'); co = bpy.data.objects.new('cam', cam); s.collection.objects.link(co); s.camera = co; cam.clip_end = 2000
+    for name, eye, target, lens in (('fields', (-3, -47, 8.5), (16, -14, 2.2), 38), ('yard', (-35, -27, 10), (-19, 0, 1.9), 34)):
+        co.location = (*[float(v) for v in warp(*eye[:2])], eye[2]); at = (*[float(v) for v in warp(*target[:2])], target[2])
+        co.rotation_euler = (Vector(at) - co.location).to_track_quat('-Z', 'Y').to_euler(); cam.lens = lens; shoot(name + '.png')
+
+if STAGE == 'weather':                           # small sun and rain cloud for the rain outlook
+    setup(320, 320, True); ortho(4.4, 1, 1)
+    def plain(name, color, glow=0.):
+        m = bpy.data.materials.new(name); m.use_nodes = True; p = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); p.inputs['Base Color'].default_value = (*srgb(color), 1); p.inputs['Roughness'].default_value = .5
+        if glow: p.inputs['Emission Color'].default_value = (*srgb(color), 1); p.inputs['Emission Strength'].default_value = glow
+        return m
+    gold, white, blue = plain('gold', 'ffb400', .25), plain('white', 'e8eef4'), plain('blue', '2f86c9', .15)
+    from mathutils import Vector
+    across, high, near = Vector((1, 0, 0)), Vector((0, math.sin(EL), math.cos(EL))), Vector((0, -math.cos(EL), math.sin(EL)))
+    def ball(x, y, z, r, m, tall=1.):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=32, radius=r, location=across * x + high * y + near * z); o = bpy.context.object; bpy.ops.object.shade_smooth(); o.data.materials.append(m)
+        o.rotation_euler = (math.pi / 2 - EL, 0, 0); o.scale = (1, tall, 1); return o
+    def cloud(x, y):
+        m = bpy.data.metaballs.new('cloud'); m.resolution = m.render_resolution = .06; m.threshold = .3; o = bpy.data.objects.new('cloud', m); bpy.context.scene.collection.objects.link(o); m.materials.append(white)
+        for dx, dy, r in ((-.95, -.1, .85), (-.3, .35, 1.05), (.55, .2, .95), (1.15, -.15, .75), (.1, -.2, .9)): el = m.elements.new(); el.co = across * (x + dx) + high * (y + dy); el.radius = r
+        return [o]
+    def sun_(x, y, r):
+        made = [ball(x, y, -.6, r, gold)]
+        for i in range(10):
+            a = 2 * math.pi * i / 10; made.append(ball(x + math.cos(a) * r * 1.55, y + math.sin(a) * r * 1.55, -.6, r * .13, gold, 2.)); made[-1].rotation_euler = (math.pi / 2 - EL, 0, 0); made[-1].rotation_euler.rotate_axis('Z', a - math.pi / 2)
+        return made
+    for name, make in (('sun', lambda: sun_(0, 0, 1.15)), ('cloudy', lambda: sun_(.65, .6, .8) + cloud(-.15, -.3)), ('rain', lambda: cloud(0, .55) + [ball(x, y, 0, .15, blue, 2.) for x, y in ((-.95, -.85), (-.3, -1.35), (.35, -.85), (1., -1.35))])):
+        made = make(); shoot(name + '.png')
         for o in made: bpy.data.objects.remove(o)

@@ -8,6 +8,8 @@
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script defer src="engine.js"></script>
+<script defer src="predict.js"></script>
+<script defer src="assets/rain.js"></script>
 <script defer src="assets/scene.js"></script>
 <script defer src="assets/region.js"></script>
 <script defer src="assets/fire.js"></script>
@@ -15,6 +17,7 @@
 <script defer src="week.js"></script>
 <script defer src="fires.js"></script>
 <script defer src="app.js"></script>
+<script defer src="ai.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -24,6 +27,7 @@
     <a href="#plan" id="tab-plan">Plan</a><a href="#harvest" id="tab-harvest">Harvest</a><a href="#fields" id="tab-fields">Fields</a><a href="#money" id="tab-money">Money</a><a href="#fires" id="tab-fires">Fires</a>
   </nav>
   <div class="tools">
+    <button class="btn" id="ask" aria-haspopup="dialog" hidden>Ask AI</button>
     <button class="btn" id="edit" disabled>Edit numbers</button>
     <button class="btn" id="files" disabled aria-haspopup="dialog">Files</button>
   </div>
@@ -47,6 +51,8 @@
       </div>
       <div class="advice" id="advice"><p>Working out the best plan...</p></div>
     </div>
+    <div id="stats"></div>
+    <div id="insight" class="insight"></div>
     <div id="board"></div>
   </section>
   <section id="view-harvest" aria-label="Harvest" hidden>
@@ -56,6 +62,7 @@
       </div>
       <div class="advice" id="week-panel"></div>
     </div>
+    <div id="insight-week" class="insight"></div>
     <div id="farmers"></div>
   </section>
   <section id="view-fields" aria-label="Fields" hidden></section>

@@ -13,18 +13,20 @@ const dayList = d => d.map(n => `Day ${n}`).join(', ').replace(/, ([^,]*)$/, ' o
 const lot = id => c.lots.find(l => l.id === id), plan = () => A.results[extra], leg = (r, id) => r.plan.find(p => p[1] === id);
 const gainText = g => (g < .5 ? 'No gain' : c.benchmark ? `+${t(g)}` : `+${down(g)}`);
 const dot = j => `<i class="dot ${j}"></i>`;
+const bale = l => `<img class="bale" src="assets/${CROP[l.crop]}-small.webp" width="160" height="120" alt="">`;
 const icon = d => `<svg viewBox="0 0 20 20" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`;
 
 // ---------- working out a plan (in the background, or on the page if that is blocked) ----------
 let worker = null, job = 0; const waiting = new Map();
 try {
-  const code = `const E=(${createEngine})();onmessage=({data:[n,c]})=>{try{postMessage([n,E.analyse(c)])}catch(e){postMessage([n,null,String(e.message)])}}`;
+  const code = `const E=(${createEngine})(),P=(${createPredict})(E,${JSON.stringify(RAIN)});onmessage=({data:[n,c,x]})=>{try{postMessage([n,x?P.compare(c,x.week,x.results,x.weather):E.analyse(c)])}catch(e){postMessage([n,null,String(e.message)])}}`;
   worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
   worker.onmessage = ({ data: [n, result, error] }) => { const w = waiting.get(n); waiting.delete(n); if (w) result ? w.done(result) : w.fail(new Error(error)); };
-  worker.onerror = () => { worker = null; for (const [n, w] of waiting) { waiting.delete(n); local(w.input).then(w.done, w.fail); } };
+  worker.onerror = () => { worker = null; for (const [n, w] of waiting) { waiting.delete(n); local(w.input, w.x).then(w.done, w.fail); } };
 } catch { worker = null; }
-const local = input => new Promise((done, fail) => setTimeout(() => { try { done(E.analyse(input)); } catch (e) { fail(e); } }, 30));
-const analyse = input => (worker ? new Promise((done, fail) => { const n = ++job; waiting.set(n, { input, done, fail }); worker.postMessage([n, input]); }) : local(input));
+const local = (input, x) => new Promise((done, fail) => setTimeout(() => { try { done(x ? P.compare(input, x.week, x.results, x.weather) : E.analyse(input)); } catch (e) { fail(e); } }, 30));
+// With x it works out what rain does to the plans in x (see predict.js). Without x it solves the scenario.
+const analyse = (input, x) => (worker ? new Promise((done, fail) => { const n = ++job; waiting.set(n, { input, x, done, fail }); worker.postMessage([n, input, x]); }) : local(input, x));
 
 // The only way a scenario gets on screen. The old plan stays until the new one is ready and checked.
 let turn = 0;
@@ -77,30 +79,34 @@ function adviceHTML() {
     const where = p => `${HUB[p[2]]} on Day ${p[0]}`;
     return `<li><b>Field ${id}</b> ${!from ? `now goes to ${where(to)}` : !to ? 'is no longer collected' : `moves from ${where(from)} to ${where(to)}`}</li>`;
   }).join('');
-  return `<h1>${best.length ? `Book one extra truck on ${dayList(best)}` : 'No extra truck needed'}</h1><p>${text}</p>
+  return `<div class="lead"><h1>${best.length ? `Book one extra truck on ${dayList(best)}` : 'No extra truck needed'}</h1>${best.length ? '<img src="assets/truck.webp" width="480" height="384" alt="">' : ''}</div><p>${text}</p>
     <fieldset class="options"><legend>Compare plans</legend>${rows}</fieldset>
     ${extra ? `<div class="moves"><h2>What changes with Day ${extra}</h2>${moves ? `<ul>${moves}</ul>` : '<p>Nothing. The extra truck would not help.</p>'}</div>` : ''}`;
 }
-function boardHTML() {
+function statsHTML() {
   const r = plan(), spare = E.sum(c.lots.map(E.tonnes)), trucks = E.sum(c.slots) + (extra ? 1 : 0);
   const stats = [['Straw collected', `${t(r.tonnes)}`, `of ${t(spare)} to spare`], ['Trips used', num(r.plan.length), `of ${trucks}`], ['Driving', `${num(2 * r.km)} km`, 'there and back'],
     c.benchmark ? null : ['Left after costs', rs(r.margin), 'collection, transport, processing']].filter(Boolean);
+  return `<dl class="stats">${stats.map(([a, b, x]) => `<div><dt>${a}</dt><dd>${b}</dd><dd class="muted">${x}</dd></div>`).join('')}</dl>`;
+}
+function boardHTML() {
+  const r = plan();
   const column = d => {
     const legs = r.plan.filter(p => p[0] === d), n = c.slots[d - 1] + (extra === d ? 1 : 0);
     const empty = Array.from({ length: n - legs.length }, () => '<li class="free">Truck not used</li>').join('');
     return `<section class="day ${day === d ? 'now' : ''}"><h3>Day ${d} <span>${n} ${n === 1 ? 'truck' : 'trucks'}</span>${extra === d ? '<em>1 extra</em>' : ''}</h3><ul>${legs.map(([, id, j]) => {
       const l = lot(id);
-      return `<li><button class="trip ${j}" id="trip-${id}" data-lot="${id}"><b>Field ${id}</b><span>${t(E.tonnes(l))} ${l.crop.toLowerCase()}</span><span class="to">${HUB[j]}, ${num(E.km(l, j), 1)} km</span></button></li>`;
+      return `<li><button class="trip ${j}" id="trip-${id}" data-lot="${id}">${bale(l)}<b>Field ${id}</b><span>${t(E.tonnes(l))} ${l.crop.toLowerCase()}</span><span class="to">${HUB[j]}, ${num(E.km(l, j), 1)} km</span></button></li>`;
     }).join('')}${empty}${n ? '' : '<li class="free">No trucks</li>'}</ul></section>`;
   };
   const held = c.lots.filter(l => !leg(r, l.id));
-  return `<dl class="stats">${stats.map(([a, b, x]) => `<div><dt>${a}</dt><dd>${b} <small>${x}</small></dd></div>`).join('')}</dl>
+  return `<h2 class="over">Who is collected, day by day</h2>
     <div class="days">${E.DAYS.map(column).join('')}</div>
     ${held.length ? `<div class="held"><h3>Left in the field</h3><p>${held.map(l => `<button id="held-${l.id}" data-lot="${l.id}">Field ${l.id} <span>${l.off ? 'left out' : t(E.tonnes(l))}</span></button>`).join('')}</p><small>Choose a field to see why.</small></div>` : ''}`;
 }
 function drawPlan() {
   const r = plan(), focus = document.activeElement?.id;
-  $('#advice').innerHTML = adviceHTML(); $('#board').innerHTML = boardHTML();
+  $('#advice').innerHTML = adviceHTML(); $('#stats').innerHTML = statsHTML(); $('#board').innerHTML = boardHTML();
   $('#days').innerHTML = '<legend class="hide">Days shown on the map</legend>' + [0, ...E.DAYS].map(d => `<label><input type="radio" name="day" id="day-${d}" value="${d}" ${d === day ? 'checked' : ''}><span>${d ? `Day ${d}` : 'All'}</span></label>`).join('');
   $('#pins').innerHTML = hubPins() + c.lots.map(l => {
     const p = leg(r, l.id), [x, y] = SCENE.lots[l.id], on = p && (!day || p[0] === day);
@@ -129,14 +135,14 @@ function reason(l, from = c, r = plan(), more = extra) {
   return why.code !== 'blocked' || x === y ? why.text : `${HUB.X}: ${x[0].toLowerCase() + x.slice(1)}. ${HUB.Y}: ${y[0].toLowerCase() + y.slice(1)}.`;
 }
 function fieldsHTML() {
-  const live = c.lots.filter(l => !l.off);
-  return `<div class="head"><h1>Fields</h1><p>${t(E.sum(live.map(l => l.gross)))} of straw. ${t(E.sum(live.map(E.tonnes)))} is free to sell after soil cover and fodder.</p></div>
+  const live = c.lots.filter(l => !l.off), rain = rainNow()?.[extra];
+  return `<div class="head fields"><h1>Fields</h1><p class="big">${t(E.sum(live.map(E.tonnes)))} <small>of straw free to sell</small></p><p>${t(E.sum(live.map(l => l.gross)))} in all, before soil cover and fodder.</p></div>
   <div class="scroll"><table class="lots"><thead><tr><th>Field</th><th class="n">To spare</th><th class="n">Moisture</th><th>Collection days</th><th>${extra ? `Plan with an extra truck on Day ${extra}` : 'Plan with your trucks'}</th></tr></thead><tbody>${c.lots.map(l => {
     const p = leg(plan(), l.id);
-    return `<tr data-lot="${l.id}"><td><button class="name" id="row-${l.id}" data-lot="${l.id}"><img src="assets/${CROP[l.crop]}.webp" width="60" height="40" alt="" loading="lazy"><span>Field ${l.id}<small>${l.crop}</small></span></button></td>
+    return `<tr data-lot="${l.id}"><td><button class="name" id="row-${l.id}" data-lot="${l.id}">${bale(l)}<span>Field ${l.id}<small>${l.crop}</small></span></button></td>
       <td class="n">${t(E.tonnes(l))}</td><td class="n">${num(l.moisture, 1)}%</td>
       <td><span class="window" role="img" aria-label="${E.dayText(l)}">${E.DAYS.map(d => `<i class="${d >= l.a && d <= l.b ? 'in' : ''} ${p && p[0] === d ? p[2] : ''}">${d}</i>`).join('')}</span></td>
-      <td>${p ? `${dot(p[2])}Day ${p[0]} to ${HUB[p[2]]}` : `<span class="muted">${esc(reason(l))}</span>`}</td></tr>`;
+      <td>${p ? `${dot(p[2])}Day ${p[0]} to ${HUB[p[2]]}<small class="sub">${p[0] === l.b ? 'Last possible day' : `${l.b - p[0]} ${l.b - p[0] === 1 ? 'day' : 'days'} to spare`}${rain ? `. About ${pct(rain.collected[l.id])} likely, counting rain` : ''}</small>` : `<span class="muted">${esc(reason(l))}</span>`}</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 
@@ -166,10 +172,10 @@ function moneyHTML() {
     [['<b>StrawSlot</b>', t(base.tonnes), ...(c.benchmark ? [] : [rs(base.margin)]), ''], ...A.rules.map(q => [q.label, t(q.tonnes), ...(c.benchmark ? [] : [rs(q.margin)]), Math.round(worth(base) - worth(q)) ? `−${show(worth(base) - worth(q))}` : 'Same'])]);
   const live = c.lots.filter(l => !l.off), gross = E.sum(live.map(l => l.gross)), spare = E.sum(live.map(E.tonnes));
   const parts = [['Kept for the soil', E.sum(live.map(E.soilKept)), 'soil'], ['Kept as fodder', E.sum(live.map(l => l.fodder)), 'fodder'], ['Collected', r.tonnes, 'got'], ['Left in the field', spare - r.tonnes, 'rest']];
-  return `<div class="head"><h1>Money</h1><p>${name}</p></div><div class="cards">
+  return `<div class="head money"><h1>Money</h1>${c.benchmark ? '' : `<p class="big">${rs(r.margin)} <small>left after costs</small></p>`}<p>${name}</p></div><div class="cards">
     ${c.benchmark ? '' : `<section class="card"><h2>What is left after costs</h2><div class="flow">${bars}</div><p class="muted">Does not include fixed costs, tax, or the price of booking the extra truck.</p></section>
     <section class="card hubs"><h2>The two hubs</h2>${hub('X')}${hub('Y')}</section>
-    <section class="card wide"><h2>${a.best.length ? `The advice to book ${dayList(a.best)} holds in ${held} of ${A.whatIfs.length} tests` : `The advice to book no extra truck holds in ${held} of ${A.whatIfs.length} tests`}</h2>${tests}<p class="muted">Each test changes one thing and works out every plan again.</p></section>`}
+    <section class="card wide"><h2>${a.best.length ? `The advice to book ${dayList(a.best)} holds in ${held} of ${A.whatIfs.length} tests` : `The advice to book no extra truck holds in ${held} of ${A.whatIfs.length} tests`}</h2>${tests}<p class="muted">Each test changes one thing and works out every plan again.</p></section>${rainMoney()}<section class="card wide" ${ai.ready ? '' : 'hidden'}><h2>What is behind these numbers ${tag('ai')}</h2>${adviser({ shown: extra, label: 'Explain the money', quiet: true })}</section>`}
     <section class="card"><h2>Compared with simple rules</h2>${rules}<p class="muted">Same trucks and hubs, without an extra truck.</p></section>
     <section class="card"><h2>Where ${t(gross)} of straw goes</h2><div class="stack" aria-hidden="true">${parts.filter(p => p[1]).map(([, v, k]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>
       <ul class="parts">${parts.map(([l, v, k]) => `<li><i class="${k}"></i>${l}<b>${t(v)}</b></li>`).join('')}</ul>
@@ -232,6 +238,7 @@ function openLot(id) {
   open(`Field ${id}`, `<img class="hero" src="assets/${CROP[l.crop]}.webp" width="960" height="640" alt="Bales of ${l.crop === 'Rice' ? 'rice straw' : 'maize stalks'}">
     <p class="status">${p ? `<b>Day ${p[0]} to ${HUB[p[2]]}.</b> ${t(E.tonnes(l))} of ${l.crop.toLowerCase()} straw.` : `<b>Left in the field.</b> ${esc(E.whyHeld(c, plan(), extra, l).text)}`}</p>
     <ul class="checks">${checks}</ul>
+    ${c.benchmark ? '' : fieldOutlook(l) + adviser({ field: id, shown: extra, label: 'Explain this field', quiet: true })}
     ${c.benchmark ? '<p class="muted">The benchmark cannot be edited.</p>' : `<form><h3>Change this field</h3><div class="grid">
       ${field(k + 'gross', 'All straw', 't')}${field(k + 'moisture', 'Moisture', '%')}${field(k + 'soil', 'Keep for soil', 't')}${field(k + 'fodder', 'Keep as fodder', 't')}
       ${field(k + 'a', 'Ready on day')}${field(k + 'b', 'Clear by day')}${field(k + 'x', 'To Briquettes', 'km')}${field(k + 'y', 'To Compost', 'km')}
@@ -293,7 +300,7 @@ function render() {
   $('footer').textContent = view === 'fires' ? 'Fire records: NASA FIRMS, VIIRS S-NPP. The farms on the other pages are made up.' : 'Example harvest with made-up numbers. Check real weights, moisture, distances and prices before using a plan.';
   if (view === 'plan' || view === 'harvest') $(view === 'plan' ? '#plan-stage' : '#week-stage').prepend($('#scene')); // one map, shared by both pages
   if (view === 'plan') drawPlan(); else if (view === 'harvest') drawWeek(); else if (view === 'fires') drawFires(); else $('#view-' + view).innerHTML = view === 'fields' ? fieldsHTML() : moneyHTML();
-  keepFocus(focus);
+  drawInsight(); keepFocus(focus);
 }
 function route() {
   if (c && location.hash === '#main') return; // the skip link
@@ -307,4 +314,4 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('click', e => { const el = e.target.closest('[data-lot]'); if (el) openLot(el.dataset.lot); });
 $('#edit').onclick = openNumbers; $('#files').onclick = openFiles;
-route(); leaveBenchmark();
+route(); addEventListener('DOMContentLoaded', leaveBenchmark); // after every script has run
