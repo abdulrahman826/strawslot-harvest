@@ -1,9 +1,9 @@
 /* The agent: observe, decide, act, evaluate, and repeat or stop. Fixed rules, no language model, no network, no clock and no chance,
    so the same situation always gives the same steps and the same answer. It only reads. approve() checks a plan for the page after a person said yes. */
 if (typeof module !== 'undefined') ['tools', 'intents', 'policy', 'explain'].forEach(f => require(`./${f}.js`));
-function createAgent(E, P) {
+function createAgent(E, P, R) {
   'use strict';
-  const LIMIT = { cycles: 14, calls: 12 }, T = agentTools(E, P), Q = agentIntents(), policy = agentPolicy(), X = agentExplain(policy), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const LIMIT = { cycles: 14, calls: 12 }, T = agentTools(E, P, R), Q = agentIntents(), policy = agentPolicy(), X = agentExplain(policy), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const PAGE = { plan: 'next_step', harvest: 'next_step', fields: 'fields_at_risk', money: 'margin', fires: 'fires' };
   const bad = why => ({ kind: 'error', headline: 'The agent did not start.', why });
 

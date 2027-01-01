@@ -18,10 +18,10 @@ const icon = d => `<svg viewBox="0 0 20 20" width="18" height="18" fill="current
 
 // ---------- working out a plan (in the background, or on the page if that is blocked) ----------
 let worker = null, job = 0; const waiting = new Map();
-// The same four jobs run in the worker and on the page.
-function createJobs(E, P, AG, SC) { return { analyse: c => E.analyse(c), rain: (c, x) => P.compare(c, x.week, x.results, x.weather), agent: ctx => AG.run(ctx), scenario: id => SC.run(id) }; }
+// The same jobs run in the worker and on the page.
+function createJobs(E, P, AG, SC) { return { goals: (c, x, worth) => E.goals(c, x, worth), analyse: c => E.analyse(c), rain: (c, x) => P.compare(c, x.week, x.results, x.weather), agent: ctx => AG.run(ctx), scenario: id => SC.run(id) }; }
 try {
-  const code = `${agentTools};${agentIntents};${agentPolicy};${agentExplain};const E=(${createEngine})(),P=(${createPredict})(E,${JSON.stringify(RAIN)}),AG=(${createAgent})(E,P),SC=(${createScenarios})(E,P,AG),J=(${createJobs})(E,P,AG,SC);onmessage=({data:[n,kind,args]})=>{try{postMessage([n,J[kind](...args)])}catch(e){postMessage([n,null,String(e.message)])}}`;
+  const code = `${agentTools};${agentIntents};${agentPolicy};${agentExplain};const E=(${createEngine})(),P=(${createPredict})(E,${JSON.stringify(RAIN)}),R=(${createReady})(E,P,${JSON.stringify(DRY)}),AG=(${createAgent})(E,P,R),SC=(${createScenarios})(E,P,AG),J=(${createJobs})(E,P,AG,SC);onmessage=({data:[n,kind,args]})=>{try{postMessage([n,J[kind](...args)])}catch(e){postMessage([n,null,String(e.message)])}}`;
   worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
   worker.onmessage = ({ data: [n, result, error] }) => { const w = waiting.get(n); waiting.delete(n); if (w) result ? w.done(result) : w.fail(new Error(error)); };
   worker.onerror = () => { worker = null; for (const [n, w] of waiting) { waiting.delete(n); local(w.kind, w.args).then(w.done, w.fail); } };
@@ -139,13 +139,13 @@ function reason(l, from = c, r = plan(), more = extra) {
 function fieldsHTML() {
   const live = c.lots.filter(l => !l.off), rain = rainNow()?.[extra];
   return `<div class="head fields"><h1>Fields</h1><p class="big">${t(E.sum(live.map(E.tonnes)))} <small>of straw free to sell</small></p><p>${t(E.sum(live.map(l => l.gross)))} in all, before soil cover and fodder.</p></div>
-  ${c.benchmark ? '' : `<section class="card attention"><h2>Needs attention ${tag('ai')}</h2>${adviser({ shown: extra })}</section>`}<div class="scroll"><table class="lots"><thead><tr><th>Field</th><th class="n">To spare</th><th class="n">Moisture</th><th>Collection days</th><th>${extra ? `Plan with an extra truck on Day ${extra}` : 'Plan with your trucks'}</th></tr></thead><tbody>${c.lots.map(l => {
+  ${c.benchmark ? '' : `<section class="card attention"><h2>Needs attention ${tag('ai')}</h2>${adviser({ shown: extra })}</section>`}<div class="scroll"><table class="lots"><thead><tr><th>Field</th><th class="n">To spare</th><th class="n">Moisture</th><th>Numbers are</th><th>Collection days</th><th>${extra ? `Plan with an extra truck on Day ${extra}` : 'Plan with your trucks'}</th></tr></thead><tbody>${c.lots.map(l => {
     const p = leg(plan(), l.id);
     return `<tr data-lot="${l.id}"><td><button class="name" id="row-${l.id}" data-lot="${l.id}">${bale(l)}<span>Field ${l.id}<small>${l.crop}</small></span></button></td>
-      <td class="n">${t(E.tonnes(l))}</td><td class="n">${num(l.moisture, 1)}%</td>
+      <td class="n">${t(E.tonnes(l))}</td><td class="n">${num(l.moisture, 1)}%</td><td>${tag(l.source)}</td>
       <td><span class="window" role="img" aria-label="${E.dayText(l)}">${E.DAYS.map(d => `<i class="${d >= l.a && d <= l.b ? 'in' : ''} ${p && p[0] === d ? p[2] : ''}">${d}</i>`).join('')}</span></td>
       <td>${p ? `${dot(p[2])}Day ${p[0]} to ${HUB[p[2]]}<small class="sub">${p[0] === l.b ? 'Last possible day' : `${l.b - p[0]} ${l.b - p[0] === 1 ? 'day' : 'days'} to spare`}${rain ? `. About ${pct(rain.collected[l.id])} likely, counting rain` : ''}</small>` : `<span class="muted">${esc(reason(l))}</span>`}</td></tr>`;
-  }).join('')}</tbody></table></div>`;
+  }).join('')}</tbody></table></div>${c.benchmark ? '' : readyHTML()}`;
 }
 
 // ---------- money ----------
@@ -245,6 +245,7 @@ function openLot(id) {
       ${field(k + 'gross', 'All straw', 't')}${field(k + 'moisture', 'Moisture', '%')}${field(k + 'soil', 'Keep for soil', 't')}${field(k + 'fodder', 'Keep as fodder', 't')}
       ${field(k + 'a', 'Ready on day')}${field(k + 'b', 'Clear by day')}${field(k + 'x', 'To Briquettes', 'km')}${field(k + 'y', 'To Compost', 'km')}
       ${field(k + 'crop', 'Crop', '', [['Rice', 'Rice'], ['Maize', 'Maize']])}${field(k + 'buyers', 'Agreement with', '', [['XY', 'Both hubs'], ['X', 'Briquettes'], ['Y', 'Compost']])}</div>
+      ${field(k + 'source', 'Where do these numbers come from?', '', [...(l.source === 'demo' ? [['demo', 'Made up for the demo']] : []), ['entered', 'Entered by me'], ['confirmed', 'Confirmed by weighing and measuring'], ['unverified', 'Not checked by anyone yet']])}
       <label class="check"><input type="checkbox" name="${k}off" ${l.off ? 'checked' : ''}> Leave this field out of the plan</label>
       <p class="muted" id="spare">To spare: ${t(E.tonnes(l))}</p>${actions('Update plan')}</form>`}`, true);
   if (!c.benchmark) wire(`Field ${id} updated.`).addEventListener('draft', ({ detail: v }) => {

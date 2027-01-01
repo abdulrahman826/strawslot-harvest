@@ -1,7 +1,7 @@
 /* Predictions and the agent on the existing pages. The agent (ai/agent.js) follows fixed rules and runs in this browser, without a network.
    This file shows what it found. It can select an option on screen. Only a person can approve a plan. */
 'use strict';
-const P = createPredict(Engine, RAIN), AG = createAgent(Engine, P), SC = createScenarios(Engine, P, AG), WEATHER_KEY = 'strawslot.weather.v1', TAG = { ai: 'Agent', fact: 'Fact', reported: 'Reported', prediction: 'Prediction', 'what-if': 'What if', guess: 'Prediction', sum: 'Calculated' };
+const P = createPredict(Engine, RAIN), R = createReady(Engine, P, DRY), AG = createAgent(Engine, P, R), SC = createScenarios(Engine, P, AG), WEATHER_KEY = 'strawslot.weather.v1', TAG = { ai: 'Agent', fact: 'Fact', reported: 'Reported', prediction: 'Prediction', 'what-if': 'What if', guess: 'Prediction', sum: 'Calculated', demo: 'Demo', entered: 'Entered', confirmed: 'Confirmed', unverified: 'Unverified', past: 'Past record' };
 const tag = k => `<span class="tag ${k}">${TAG[k]}</span>`, pct = n => (n > 0 && n < .005 ? 'under 1%' : n < 1 && n > .995 ? 'over 99%' : `${Math.round(100 * n)}%`);
 let weather = P.DEFAULT, rainKey = '', rainData = null;
 try { weather = P.weather(JSON.parse(localStorage.getItem(WEATHER_KEY))) || P.DEFAULT; } catch { /* use the default */ }
@@ -10,7 +10,7 @@ try { weather = P.weather(JSON.parse(localStorage.getItem(WEATHER_KEY))) || P.DE
 // Index = option. Option 0 uses the trucks there are. null while it is being worked out.
 function rainNow() {
   const inWeek = view === 'harvest' && week; if (c.benchmark || (inWeek && week.now > 4)) return null;
-  const results = !inWeek ? A.results : offer ? offer.results : [E.score(c, [...week.done, ...week.plan])], key = JSON.stringify([c, inWeek && week, weather]);
+  const results = !inWeek ? A.results : offer ? offer.results : [E.tally(c, week, [...week.done, ...week.plan])], key = JSON.stringify([c, inWeek && week, weather]);
   if (key === rainKey) return rainData;
   rainKey = key; rainData = null;
   work('rain', c, { week: inWeek || null, results, weather }).then(data => { if (key === rainKey) { rainData = data; if (!playing) render(); } }, e => console.error(e));
@@ -31,13 +31,14 @@ function openWeather() {
   const now = new Date(), year = now.getMonth() > 10 ? now.getFullYear() + 1 : now.getFullYear();
   open('Set the weather', `<form><div class="grid"><div class="field"><label for="w-date">Date of Day 1</label><input type="date" id="w-date" min="${year}-10-01" max="${year}-11-30" value="${year}-${weather.date}" required></div></div>
     <label class="check"><input type="checkbox" id="w-wet" ${weather.wet ? 'checked' : ''}> It rained on the day before</label>
+    <div class="field"><label for="w-humid">Average humidity on the day before, if you know it</label><span class="box"><input id="w-humid" inputmode="decimal" autocomplete="off" value="${weather.humidity ?? ''}"><i>%</i></span></div>
     <h3>Local forecast, if you have one</h3><p class="muted">Chance of rain in percent. Leave a box empty to use the prediction.</p><div class="perday">${E.DAYS.map((d, i) => `<div class="field"><label for="w-${d}">Day ${d}</label><span class="box"><input id="w-${d}" inputmode="decimal" autocomplete="off" value="${weather.own[i] ?? ''}"><i>%</i></span></div>`).join('')}</div>
     <p class="muted">A day counts as rainy from 2.5 mm. The plan assumes that no truck runs on a rainy day.</p>${actions('Use this weather')}</form>`);
   const form = panel.querySelector('form'); form.noValidate = true; form.querySelector('.cancel').onclick = () => panel.close();
   form.onsubmit = e => {
     e.preventDefault(); const own = E.DAYS.map(d => { const s = $(`#w-${d}`).value.trim(); return s === '' ? null : Number(s); });
-    const next = P.weather({ date: $('#w-date').value.slice(5), wet: $('#w-wet').checked, own });
-    if (!next) { form.querySelector('.formerror').textContent = own.some(v => v !== null && !(v >= 0 && v <= 100)) ? 'Use a chance from 0 to 100.' : 'Choose a date in October or November.'; return; }
+    const next = P.weather({ date: $('#w-date').value.slice(5), wet: $('#w-wet').checked, own, humidity: $('#w-humid').value.trim() === '' ? null : Number($('#w-humid').value) });
+    if (!next) { form.querySelector('.formerror').textContent = own.some(v => v !== null && !(v >= 0 && v <= 100)) ? 'Use a chance from 0 to 100.' : $('#w-humid').value.trim() && !(Number($('#w-humid').value) >= 0 && Number($('#w-humid').value) <= 100) ? 'Humidity goes from 0 to 100.' : 'Choose a date in October or November.'; return; }
     weather = next; try { localStorage.setItem(WEATHER_KEY, JSON.stringify(weather)); } catch { /* keep it for this visit */ }
     panel.close(); render();
   };
@@ -49,6 +50,20 @@ function fieldOutlook(l) {
   const near = E.HUBS.filter(j => p?.[2] === j && c.sites[j].maxMoisture - l.moisture < 3).map(j => `${c.sites[j].maxMoisture === l.moisture ? 'Exactly at' : `Only ${num(c.sites[j].maxMoisture - l.moisture, 1)} points below`} the moisture limit of ${HUB[j]}. Measure it again.`);
   return `<div class="outlook"><h3>Outlook ${tag('guess')}</h3><ul><li>${p ? `About ${pct(o.collected[l.id])} likely to be collected, if only rain can stop it.` : 'No pickup is planned.'} A dry day before the deadline: ${pct(o.dryDay[l.id])}.</li>
     <li>${days.length ? `A hub can take it on ${days.length === 1 ? 'only one day' : `${days.length} days`}: ${days.map(d => `Day ${d}`).join(', ')}.${dry && o.rain[dry - 1] < o.rain[days[0] - 1] - .005 ? ` Day ${dry} is the least likely to be wet.` : ''}` : 'No hub can take it on any day as things are.'}</li>${[...wet, ...near].map(s => `<li>${s}</li>`).join('')}</ul></div>`;
+}
+// Which straw is dry enough? The verdicts come from ready.js. They never change the plan.
+function readyHTML() {
+  const o = rainNow()?.[extra], head = `<section class="card ready"><h2>Is the straw dry enough? ${tag('prediction')}</h2>`; if (!o) return `${head}<p class="busyline">Working out the chances...</p></section>`;
+  const SAY = { ready: ['yes', 'Should be ready'], measure: ['care', 'Measure before loading'], wait: ['care', 'Too wet now, may dry'], wet: ['no', 'Unlikely to dry in time'], unknown: ['no', 'Not enough information'] }, list = R.fields(c, plan().plan, 1, o.rain).filter(v => v.verdict !== 'out'), d = R.damp(weather);
+  const next = v => { if (v.verdict === 'unknown') return 'Nobody has checked this number. Measure the field before you promise a truck.'; if (v.verdict === 'ready') return 'Nothing now. The hub measures at the gate.';
+    if (v.verdict === 'wet') return `Ask about another buyer, or another way to clear the field by Day ${lot(v.field).b}.`; if (v.verdict === 'measure') return `Measure on the morning of Day ${v.day}. ${v.limit - v.moisture < 3 ? `It is ${v.limit === v.moisture ? 'exactly at' : `only ${num(v.limit - v.moisture, 1)} points under`} the limit.` : `Rain before then is ${pct(v.rainFirst)} likely.`}`;
+    const gain = R.worth(c, v, extra); return `Measure on Day ${v.day}. ${gain >= 1 ? `At ${num(v.limit, 1)}% or less, the plan could earn up to ${down(gain)} more.` : 'A dry reading would not change this plan.'}`; };
+  const rows = list.map(v => [`<b>Field ${v.field}</b>`, `${num(v.moisture, 1)}% ${tag(v.source)}`, `${HUB[v.hub]}, ${num(v.limit, 1)}%`, v.range[0] === v.range[1] ? 'Day 1' : `${num(v.range[0], 1)} to ${num(v.range[1], 1)}% on Day ${v.day || lot(v.field).b}`, `<span class="${SAY[v.verdict][0]}">${SAY[v.verdict][1]}</span>`, next(v)]);
+  const damp = d ? `<p><b>Chance of a damp day</b>, when straw dries badly: ${d.map((p, i) => `Day ${i + 1} ${pct(p)}`).join(', ')}.</p><p class="muted">Learned from NASA weather for five Punjab towns. In 2021 to 2025 it did no better than "tomorrow is like today" for Day 1, and ${num(DRY.skill[1])} to ${num(Math.max(...DRY.skill))}% better for Days 2 to 4. High chances came out too low: days given 40% or more were damp ${num(DRY.said[1])}% of the time. <button class="link" data-weather>Change the weather</button></p>`
+    : '<p>There is no prediction of damp days, because nobody entered the humidity. <button class="link" data-weather>Enter it</button></p>';
+  return `${head}${rows.length ? table([['Field'], ['Entered moisture'], ['Hub and its limit'], ['Without rain, about'], ['Result'], ['Next step']], rows) : '<p>No field depends on its moisture now.</p>'}${damp}
+    <p class="muted">The range is a prototype: a drying curve from three published averages of one field outside Punjab. It was never tested on other fields. The plan always uses the moisture that was entered.</p>
+    <details><summary>What the labels mean</summary><dl class="facts">${[['confirmed', 'Weighed or measured, and confirmed by the coordinator.'], ['entered', 'Typed in by a person. Nobody confirmed it.'], ['past', 'Something that was recorded in the past, like satellite fire records.'], ['prediction', 'Worked out by a model. It can be wrong.'], ['demo', 'Made up for this example.'], ['unverified', 'A number without a known origin. Measure it first.']].map(([k, s]) => `<div><dt>${tag(k)}</dt><dd>${s}</dd></div>`).join('')}</dl></details></section>`;
 }
 function rainMoney() {
   const all = rainNow(); if (!all) return '';
@@ -86,7 +101,7 @@ function aiHTML(a) {
   const pick = plan && ['next_step', 'compare_trucks'].includes(r.intent) ? `<div class="pick"><p><b>${i ? `One more truck on Day ${i}` : 'The trucks you have'}</b>: ${t(plan.tonnes)}, ${rs(plan.margin)} left after costs. <span class="ok">Passed the separate check</span></p><div>${i === chosen ? '<span class="muted">This plan is on screen.</span>' : `<button class="btn" data-take="${a.id}">Select this plan</button>`}<button class="link" data-hide="${a.id}">Reject advice</button></div></div>` : '';
   return `${a.body.question ? `<p class="muted">Understood as: ${esc(KIND[r.intent])}.${understood}</p>` : ''}${answerHTML(r, pick, a.body.question ? 9 : (a.body.page === 'fields' && !a.body.field) || (view === 'harvest' && offer) ? 0 : 3, !!a.body.question)}`;
 }
-const KIND = { next_step: 'what to do next', compare_trucks: 'compare an extra truck on each day', explain_plan: 'explain the plan', validate: 'check the plan', why_field: 'why a field is where it is', why_hub: 'why a hub was chosen', what_if_rain: 'what if it rains', what_if_truck: 'what if a truck breaks down', what_if_hub: 'what if a hub closes', what_if_numbers: 'what if a number changes', sensitivity: 'what would change the advice', fields_at_risk: 'fields at risk', urgent_deadlines: 'urgent deadlines', margin: 'the money', weather: 'chance of rain', moisture: 'moisture', fires: 'the fire study' };
+const KIND = { next_step: 'what to do next', compare_trucks: 'compare an extra truck on each day', explain_plan: 'explain the plan', validate: 'check the plan', why_field: 'why a field is where it is', why_hub: 'why a hub was chosen', what_if_rain: 'what if it rains', what_if_truck: 'what if a truck breaks down', what_if_hub: 'what if a hub closes', what_if_numbers: 'what if a number changes', sensitivity: 'what would change the advice', fields_at_risk: 'fields at risk', urgent_deadlines: 'urgent deadlines', margin: 'the money', goals: 'compare other goals', weather: 'chance of rain', moisture: 'moisture', fires: 'the fire study' };
 const source = tool => AG.TOOLS.find(v => v.name === tool)?.label || tool, basis = v => `<li>${tag(v.basis)} ${esc(v.text)}</li>`;
 // r: an answer of the agent. count: how many reasons show at once. Used here and in the Scenario Explorer.
 function answerHTML(r, pick = '', count = 3, sources = false) {
@@ -120,7 +135,7 @@ function drawInsight() {
   const best = A.advice.best[0] || 0, list = c.benchmark ? '' : watchList(plan(), extra);
   if (view === 'plan') { $('#insight').innerHTML = c.benchmark ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: best })}${list ? `<div class="watch"><h3>Weak points of this plan ${tag('sum')}</h3><ul>${list}</ul></div>` : ''}</section>${rainCard(extra, A.results)}`; drawExplorer(); }
   if (view === 'harvest') {
-    const show = !c.benchmark && !(week?.now > 4), i = offer ? offer.pick : week ? 0 : extra, results = week ? (offer ? offer.results : [E.score(c, [...week.done, ...week.plan])]) : A.results;
+    const show = !c.benchmark && !(week?.now > 4), i = offer ? offer.pick : week ? 0 : extra, results = week ? (offer ? offer.results : [E.tally(c, week, [...week.done, ...week.plan])]) : A.results;
     $('#insight-week').innerHTML = !show ? '' : `${offer ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: i })}</section>`}${rainCard(i, results)}`;
   }
 }

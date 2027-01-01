@@ -40,15 +40,18 @@ function agentPolicy() {
       if (full && before && ctx.before?.length) need('old_plan', 'validate_collection_plan', { trips: ctx.before }, 'The numbers have changed since the earlier plan was made.');
       if (now.situation === 'harvest_running') { check(opt(0), 'choose'); const a = plan(opt(0), 'deadline'); if (a?.trips.length) { need('doubt', 'evaluate_weather_impact', { option: opt(0) }, 'Rain is the main thing that can stop the trips that are left.'); test('doubt', 'rain', a.trips[0].day, opt(0), 'This is the next day with pickups.'); } return list; }
       if (!compare(waiting ? 'promise' : 'choose')) return list;
+      if (waiting && now.problems.length > 1) need('promise', 'separate_problems', {}, 'Several problems came together. Which one hurts most?');
       const best = chosen(s); if (!best) return list;
       if (!check(best.option, 'choose')) return list; // if this fails, the ranking changes and the next best plan is checked
       if (best.i) need('money', 'calculate_incremental_margin', { from: opt(0), to: best.option }, 'Where does the gain come from, and what does it cost?');
       const a = full && plan(best.option, 'deadline'); if (!full || !a) return list;
-      if (waiting) for (const f of best.o.affected_fields_lost.slice(0, 2)) need('deadline', 'explain_plan_decision', { field: f, option: best.option }, `Field ${f} was promised a truck and would lose it. The reason has to be known.`);
-      need('doubt', 'evaluate_weather_impact', { option: best.option }, 'The money assumes dry days.');
+      if (waiting && best.o.affected_fields_lost.length) need('promise', 'find_trucks_needed', {}, 'One more truck does not save everybody. Would more trucks?');
+      if (waiting) for (const f of best.o.affected_fields_lost.slice(0, now.problems.length > 1 ? 1 : 2)) need('deadline', 'explain_plan_decision', { field: f, option: best.option }, `Field ${f} was promised a truck and would lose it. The reason has to be known.`);
+      if (a.trips.length) need('doubt', 'evaluate_weather_impact', { option: best.option }, 'The money assumes dry days.');
       const worst = best.i || [...a.trips].sort((x, y) => a.trips.filter(t => t.day === y.day).length - a.trips.filter(t => t.day === x.day).length || x.day - y.day)[0]?.day;
       if (worst) test('doubt', 'rain', worst, best.option, best.i ? 'The gain depends on this one day.' : 'This is the busiest day.');
-      if (before) other('doubt', { moisture_points: 5 }, 'Wetter straw is refused by Briquettes, so moisture matters most.');
+      if (before) { other('doubt', { moisture_points: 5 }, 'Wetter straw is refused by Briquettes, so moisture matters most.'); need('choose', 'compare_goals', { option: best.option }, 'This plan puts money first. Would another goal serve farmers better?'); }
+      if (before || now.problems?.some(p => p.type === 'wet')) need('doubt', 'check_field_readiness', { option: best.option }, 'A hub refuses straw that is too wet. Which reading matters most?');
     }
     if (intent === 'explain_plan' || intent === 'validate') { check(shown, 'choose'); const a = plan(shown); if (a?.trips.length && intent === 'explain_plan') need('doubt', 'evaluate_weather_impact', { option: shown }, 'The money assumes dry days.'); }
     if (intent === 'why_field' || intent === 'why_hub') {
@@ -64,7 +67,8 @@ function agentPolicy() {
     if (intent === 'urgent_deadlines') plan(shown, 'deadline');
     if (intent === 'margin') { plan(shown); if (before) { if (ctx.shown) need('money', 'calculate_incremental_margin', { from: opt(0), to: shown }, 'How much of this comes from the extra truck?'); else compare('money'); } }
     if (intent === 'weather') { need('answer', 'evaluate_weather_impact', { option: shown }, 'This holds the chance of rain for each day.'); if (before) compare('money'); }
-    if (intent === 'moisture') { plan(shown); if (before) other('doubt', { moisture_points: 5 }, 'What would wetter straw do to the plan?'); }
+    if (intent === 'goals') need('choose', 'compare_goals', { option: shown }, 'The question is about what matters most, not only about money.');
+    if (intent === 'moisture') { need('answer', 'check_field_readiness', { option: shown }, 'This compares each field with the limit of its hub.'); plan(shown); if (before) other('doubt', { moisture_points: 5 }, 'What would wetter straw do to the plan?'); }
     if (intent === 'what_if_numbers' && before) { other('answer', {}, 'The starting point to compare with.'); other('answer', q.change, 'This is the change in the question.'); }
     if (intent === 'sensitivity') {
       if (!before) return list; if (!compare('money')) return list; const best = chosen(s); if (!best?.i) return list;
@@ -76,8 +80,9 @@ function agentPolicy() {
   // Facts come from the numbers entered, reports from the coordinator, predictions from the rain model. They are never mixed.
   function risks(s, fieldList) {
     const now = got(s, 'get_current_farm_state'), list = [], add = (level, basis, text) => list.push({ level, basis, text }); if (!now) return list;
-    for (const p of now.problems || []) add('high', 'reported', `${p.type === 'rain' ? 'Rain' : p.type === 'truck' ? 'A truck breakdown' : `${p.hub} closed`} on Day ${p.day}, as reported by the coordinator.`);
+    for (const p of now.problems || []) add('high', 'reported', `${p.text}, as reported by the coordinator.`);
     const hit = (now.trips_that_can_no_longer_run || []).map(t => t.field); if (hit.length) add('high', 'fact', `${fieldList(hit)} cannot be collected as promised.`);
+    if (now.number_sources.unverified.length) add('high', 'unverified', `Nobody has confirmed the numbers of ${fieldList(now.number_sources.unverified)}.`);
     const old = s.steps.find(v => v.args.trips)?.result; if (old && !old.legal) add('high', 'fact', 'The earlier plan breaks a rule with these numbers.');
     const a = s.steps.filter(v => v.tool === 'analyse_collection_plan' && !v.result.error).at(-1)?.result;
     if (a) {

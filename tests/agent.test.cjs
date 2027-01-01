@@ -1,10 +1,11 @@
-// Predictions, tools, the agent, the question parser, the eight scenarios and the file server. No internet. Run: node tests/agent.test.cjs
+// Predictions, tools, the agent, the question parser, the scenarios and the file server. No internet. Run: node tests/agent.test.cjs
 const assert = require('node:assert/strict'), http = require('node:http'), fs = require('node:fs'), path = require('node:path'), root = path.join(__dirname, '..');
 // Any attempt to use the network fails the run. Only the last part, the local file server, gets it back.
 const online = http.request, blocked = []; globalThis.fetch = (...a) => { blocked.push(a[0]); throw new Error('no network'); }; http.request = (...a) => { blocked.push(a[0]); throw new Error('no network'); };
-const E = require('../engine.js'); require('../assets/rain.js'); const P = require('../predict.js')(E, RAIN), A = require('../ai/agent.js')(E, P), S = require('../ai/scenarios.js')(E, P, A), T = globalThis.agentTools(E, P), Q = globalThis.agentIntents(), { createTools, TOOLS } = T;
+const E = require('../engine.js'); require('../assets/rain.js'); require('../assets/dry.js'); const P = require('../predict.js')(E, RAIN), R = require('../ready.js')(E, P, DRY), A = require('../ai/agent.js')(E, P, R), S = require('../ai/scenarios.js')(E, P, A), T = globalThis.agentTools(E, P, R), Q = globalThis.agentIntents(), { createTools, TOOLS } = T;
 const c = E.seed(), base = { scenario: c, week: null, weather: P.DEFAULT, page: 'plan', shown: 4 }, near = (a, b, e = 1e-9) => assert(Math.abs(a - b) < e, `${a} vs ${b}`), copy = v => JSON.parse(JSON.stringify(v));
 const plans = E.run(c), week = (i, ...problems) => ({ ...E.startWeek(i, plans[i].plan), problems }), harvest = (w, over = {}) => ({ ...base, page: 'harvest', week: w, shown: 0, ...over }), used = r => r.trace.steps.map(v => v.tool), ask = (question, over = {}) => A.run({ ...base, question, ...over });
+const policyResult = (r, tool) => r.trace.steps.find(v => v.tool === tool).result;
 let count = 0; const part = (name, f) => { f(); count++; console.log('ok', name); };
 
 part('predictions', () => { const o = P.compare(c, null, E.run(c), P.DEFAULT); assert(o[4].gain < 11407.2 && o[4].gain > 10500); near(o[0].gain, 0);
@@ -106,8 +107,8 @@ part('the agent works on random farms', () => {
     for (const ctx of [{ ...base, scenario: x, shown: 0 }, { ...base, scenario: x, week: w, page: 'harvest', shown: 0 }, { ...base, scenario: x, page: 'fields', shown: 0 }, { ...base, scenario: x, shown: 0, question: 'Explain the plan' }, { ...base, scenario: x, shown: 0, question: 'What if it rains?' }]) { const r = A.run(ctx); assert.equal(r.kind, 'answer', r.why); assert(!/undefined|NaN|null|\[object/.test(r.headline + r.points.map(v => v.text) + r.risks.map(v => v.text) + r.actions + r.trace.steps.map(v => v.learned)), JSON.stringify([r.headline, r.points, r.actions, r.trace.steps.map(v => v.learned)])); assert(r.trace.steps.length <= A.LIMIT.calls); assert(!/limit/.test(r.trace.stop), r.trace.stop); n++; } }
   console.log('  ', n, 'runs on random farms'); });
 
-part('eight scenarios: real planner, checked, repeatable, no side effects', () => {
-  assert.equal(S.LIST.length, 8); const seed = JSON.stringify(E.seed()), first = Object.fromEntries(S.LIST.map(v => [v.id, JSON.stringify(S.run(v.id))]));
+part('scenarios: real planner, checked, repeatable, no side effects', () => {
+  assert.equal(S.LIST.length, 14); const seed = JSON.stringify(E.seed()), first = Object.fromEntries(S.LIST.map(v => [v.id, JSON.stringify(S.run(v.id))]));
   for (const id of ['moisture', 'normal', 'rain', 'normal', 'hub', 'compost', 'truck', 'deadline', 'invest', 'rain', 'normal']) assert.equal(JSON.stringify(S.run(id)), first[id], `${id} repeats`); assert.equal(JSON.stringify(E.seed()), seed); assert.throws(() => S.run('nope'), /no such/); assert.throws(() => S.run());
   const one = S.run('rain'); one.old.board[0].trips.length = 0; one.answer.plan.length = 0; assert.equal(JSON.stringify(S.run('rain')), first.rain, 'changing a result does not change the next one');
   let calls = 0; const spy = createScenarios({ ...E, run: (...a) => { calls++; return E.run(...a); }, check: (...a) => { calls += 100; return E.check(...a); } }, P, A); spy.run('invest'); assert(calls > 100 && calls % 100, 'planner and checker are really called');
@@ -121,6 +122,31 @@ part('eight scenarios: real planner, checked, repeatable, no side effects', () =
   const wet = copy(c); wet.lots.forEach(l => { l.moisture += 5; }); near(S.run('moisture').next.money.margin, E.run(wet)[0].margin); near(S.run('invest').gain, plans[4].margin - plans[0].margin); near(S.run('normal').next.money.margin, plans[0].margin);
   near(S.run('rain').same.money.margin, E.replan(c, week(0, { type: 'rain', day: 3 })).results[0].margin); assert.equal(S.run('moisture').inputs.length, 12); assert.equal(S.run('compost').inputs.length, 4); assert.equal(S.run('deadline').inputs.length, 3); assert.equal(S.run('invest').inputs.length, 0); });
 
+part('combined problems, checked against the planner and by trying every truck', () => {
+  const sets = Object.fromEntries(S.LIST.filter(v => v.group === 'Together').map(v => [v.id, S.run(v.id)])); assert.equal(Object.keys(sets).length, 6);
+  const given = { rain_truck: [{ type: 'truck', day: 2 }, { type: 'rain', day: 3 }], hub_road: [{ type: 'hub', day: 4, hub: 'X' }, { type: 'road', day: 1, km: 15 }], truck_urgent: [{ type: 'truck', day: 2 }, { type: 'urgent', day: 1, field: 'E', by: 1 }, { type: 'urgent', day: 1, field: 'I', by: 3 }],
+    rain_wet_space: [{ type: 'rain', day: 3 }, { type: 'wet', day: 1, points: 3 }, { type: 'space', day: 4, hub: 'X', tonnes: 9 }], none: [1, 2, 3, 4].map(day => ({ type: 'rain', day })) };
+  for (const [id, list] of Object.entries(given)) {
+    const w = week(0, ...list), o = E.replan(c, w), v = sets[id], tools = used(v.answer); near(v.same.money.margin, o.results[0].margin, 1e-6); near(v.next.money.margin, o.results[v.next.extra].margin, 1e-6); assert(tools.includes('separate_problems'), id); assert.equal(v.problems.length, list.length);
+    // Every set of up to three extra trucks, planned again here.
+    const hit = E.broken(c, w).map(p => p[1]), lost = r => hit.filter(f => !r.plan.some(p => p[1] === f)), base = lost(o.results[0]), dry = E.DAYS.filter(d => !list.some(p => p.type === 'rain' && p.day === d)), with_ = days => lost(E.replan(c, { ...w, trucks: days }, []).results[0]);
+    let best = { n: 0, lost: base.length }; for (const a of dry) for (const b of [0, ...dry]) for (const d of [0, ...dry]) { const days = [a, b, d].filter(Boolean), n = with_(days).length; if (n < best.lost || (n === best.lost && days.length < best.n)) best = { n: days.length, lost: n }; }
+    assert.equal(tools.includes('find_trucks_needed'), v.lost.length > 0, id); if (v.need) { assert.equal(v.need.extra_trucks_needed, best.n, id); assert.equal(v.need.still_lost.length + v.need.no_truck_can_save.length, best.lost, id); } }
+  assert.equal(sets.none.works, false); assert.match(sets.none.answer.headline, /^No plan can work/); assert.equal(sets.none.next.money.tonnes, 0); assert(!used(sets.none.answer).includes('evaluate_weather_impact'));
+  for (const id of ['rain_truck', 'five', 'hub_road']) assert(sets[id].works); assert(sets.five.next.money.margin <= sets.rain_truck.next.money.margin + 1e-6);
+  // Your own combination: other numbers, an extra truck, and everything that must be refused.
+  const x = copy(c); x.lots[0].moisture = 12; const mine = S.run({ reports: given.rain_truck, scenario: x, extra: 4, weather: P.DEFAULT }); assert(mine.next.checked && mine.old.extra === 4); near(mine.old.money.margin, E.run(x)[4].margin, 1e-6);
+  const bad = (reports, over = {}) => assert.throws(() => S.run({ reports, scenario: c, extra: 0, weather: P.DEFAULT, ...over })); bad([]); bad(undefined); bad([{ type: 'flood', day: 1 }]); bad([{ type: 'rain', day: 9 }]); bad([given.none[0], given.none[0]]); bad([{ type: 'wet', day: 1, points: -3 }]); bad([{ type: 'wet', day: 1 }]); bad([{ type: 'space', day: 4, hub: 'X', tonnes: 99 }]); bad([{ type: 'road', day: 1, km: NaN }]); bad([{ type: 'urgent', day: 1, field: 'Z', by: 2 }]); bad(given.none, { extra: 7 }); bad(given.none, { scenario: {} }); });
+part('goals in the agent: offered before the harvest, honest about the price, refused later', () => {
+  const r = ask('Which plan serves the most farmers?', { shown: 0 }); assert.equal(r.intent, 'goals'); const g = policyResult(r, 'compare_goals'); assert.deepEqual(g.goals.map(v => v.goal), ['money', 'farmers', 'deadline', 'km', 'balance']); assert(g.goals.every(v => v.passed_separate_check)); near(g.goals[0].money_left_rs, plans[0].margin, .51);
+  assert(g.goals.every(v => v.less_money_rs >= 0)); assert.equal(r.choice, null); assert.match(ask('Which plan serves the most farmers?', { week: week(0), page: 'harvest', shown: 0 }).headline, /promise/); });
+part('readiness: ranges, verdicts, missing numbers, and no effect on the plan', () => {
+  const dry = [0, 0, 0, 0], before = JSON.stringify(E.run(c)), f = (x, rain = dry) => Object.fromEntries(R.fields(x, E.run(x)[4].plan, 1, rain).map(v => [v.field, v]));
+  for (const m of [5, 8, 12, 14, 20, 35, 60]) { let low = m, high = m; for (let d = 0; d < 5; d++) { const [a, b] = R.range(m, d); assert(a <= b && a <= low && a >= Math.min(m, 8)); assert(b <= Math.max(m, 14)); low = a; high = b; } }
+  const v = f(c); assert.equal(v.G.verdict, 'measure'); assert.equal(v.F.verdict, 'ready'); assert.equal(f(c, [.5, 0, 0, 0]).D.verdict, 'measure'); const q = copy(c); q.lots[5].source = 'unverified'; assert.equal(f(q).F.verdict, 'unknown'); assert.equal(f(c).C.verdict, 'wet'); const s = copy(c); s.lots.forEach(l => { l.moisture = 80; }); assert(Object.values(f(s)).every(v => ['wet', 'out'].includes(v.verdict)));
+  assert.equal(JSON.stringify(E.run(c)), before); assert.equal(R.damp(P.DEFAULT), null, 'no humidity, no prediction'); const d = h => R.damp({ ...P.DEFAULT, humidity: h }); for (let i = 0; i < 4; i++) { assert(d(30)[i] < d(60)[i] && d(60)[i] < d(90)[i]); assert(d(90)[i] < 1 && d(0)[i] > 0); }
+  for (const h of [-1, 101, NaN, '50']) assert.equal(P.weather({ ...P.DEFAULT, humidity: h }), null); assert.equal(P.weather({ date: '10-25', wet: false, own: [null, null, null, null] }).humidity, null, 'older settings still open');
+  const r = A.run({ ...base, scenario: E.validate(q).scenario }); assert(r.risks.some(x => x.basis === 'unverified' && /Field F/.test(x.text)), 'the agent says that nobody confirmed Field F'); assert(r.actions.some(x => /Measure Field F/.test(x))); });
 part('no network, no language model, no key in the app\'s code', () => {
   assert.equal(blocked.length, 0); const files = ['index.html', ...fs.readdirSync(root).filter(f => f.endsWith('.js')), ...fs.readdirSync(path.join(root, 'ai')).map(f => 'ai/' + f), 'assets/evidence.js'];
   for (const f of files) { const s = fs.readFileSync(path.join(root, f), 'utf8'); assert(!/api[_-]?key|authorization|bearer |openai|ollama|gemini|chat\/completions|loadEnvFile|XMLHttpRequest|WebSocket|sendBeacon|\bfetch\(/i.test(s), f); } });

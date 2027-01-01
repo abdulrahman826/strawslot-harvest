@@ -5,7 +5,7 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.ttf': 'font/ttf', '.txt': 'text/plain; charset=utf-8' };
 // Only the files that the page uses are public. Tests, notes and the server itself are not.
 const list = dir => fs.readdirSync(path.join(__dirname, dir)).map(f => `${dir}/${f}`);
-const FILES = new Set(['index.html', 'style.css', 'engine.js', 'predict.js', 'map.js', 'week.js', 'fires.js', 'ai.js', 'app.js', 'explore.js', ...list('ai'), ...list('assets')]);
+const FILES = new Set(['index.html', 'style.css', 'engine.js', 'predict.js', 'ready.js', 'map.js', 'week.js', 'fires.js', 'ai.js', 'app.js', 'explore.js', ...list('ai'), ...list('assets')]);
 const HEAD = { 'x-content-type-options': 'nosniff', 'cache-control': 'no-cache', 'referrer-policy': 'no-referrer' };
 
 const createServer = () => http.createServer(async (req, res) => {

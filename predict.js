@@ -2,12 +2,14 @@
    Pure functions. The rain numbers (RAIN) come from rain_test/. The plans always come from the engine. */
 function createPredict(E, RAIN) {
   'use strict';
-  const DEFAULT = { date: '10-25', wet: false, own: [null, null, null, null] };
+  const DEFAULT = { date: '10-25', wet: false, own: [null, null, null, null], humidity: null };
   // date: the month and day of Day 1. wet: did it rain on the day before? own: the user's forecast for a day, in percent.
+  // humidity: average humidity of the day before Day 1, in percent, or null when nobody knows it.
   function weather(raw) {
     const r = raw && typeof raw === 'object' ? raw : {}, own = Array.isArray(r.own) ? r.own : [];
     if (typeof r.date !== 'string' || !/^(10-(0[1-9]|[12]\d|3[01])|11-(0[1-9]|[12]\d|30))$/.test(r.date) || typeof r.wet !== 'boolean' || own.length !== 4) return null;
-    return own.every(v => v === null || (Number.isFinite(v) && v >= 0 && v <= 100)) ? { date: r.date, wet: r.wet, own: own.map(v => (v === null ? null : v + 0)) } : null;
+    const humidity = r.humidity ?? null; if (humidity !== null && !(Number.isFinite(humidity) && humidity >= 0 && humidity <= 100)) return null;
+    return own.every(v => v === null || (Number.isFinite(v) && v >= 0 && v <= 100)) ? { date: r.date, wet: r.wet, own: own.map(v => (v === null ? null : v + 0)), humidity } : null;
   }
   const since = date => { const [m, d] = date.split('-').map(Number); return (m === 10 ? 0 : 31) + d - 1; }; // days since 1 October
   // The model predicts tomorrow from today, so the season counts from the day before.
@@ -21,10 +23,10 @@ function createPredict(E, RAIN) {
     E.IDS.split('').forEach(id => { out.collected[id] = out.dryDay[id] = 0; });
     (function go(v, wetBefore, p) {
       if (v.now > 4) {
-        const m = E.score(c, v.done).margin;
+        const m = E.tally(c, v, v.done).margin;
         out.expected += p * m; out.low = Math.min(out.low, m); out.high = Math.max(out.high, m);
         v.done.forEach(([, id]) => { out.collected[id] += p; });
-        c.lots.forEach(l => { if (E.DAYS.some(d => d >= Math.max(l.a, week.now) && d <= l.b && !rained(v, d))) out.dryDay[l.id] += p; });
+        c.lots.forEach(l => { if (E.DAYS.some(d => d >= Math.max(l.a, week.now) && d <= E.deadline(v, l) && !rained(v, d))) out.dryDay[l.id] += p; });
         return;
       }
       const d = v.now, known = rained(v, d), q = known ? 1 : chance(w, d, wetBefore);
@@ -56,7 +58,7 @@ function createPredict(E, RAIN) {
     if (idle.length) list.push({ code: 'truck_unused', days: idle });
     return list;
   }
-  return { DEFAULT, weather, chance, outlook, compare, watch };
+  return { DEFAULT, weather, since, chance, outlook, compare, watch };
 }
 globalThis.createPredict = createPredict;
 if (typeof module !== 'undefined') module.exports = createPredict;

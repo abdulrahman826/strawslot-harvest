@@ -13,7 +13,7 @@ assert.deepEqual(seedAdvice.best, [4]); near(seedAdvice.gain, 11407.2, 'gain');
 
 // 2. 150 published benchmark optima (independent Python solver).
 const cases = require('./schedules.json').cases;
-let bench = 0, random = 0;
+let bench = 0, random = 0; const other = {};
 for (let i = 1; i <= 30; i++) {
   const { inputs: [lots, slots, caps], exact, baselines } = cases[i], c = E.seed();
   c.benchmark = true; Object.assign(c, { slots, caps });
@@ -39,10 +39,16 @@ for (let k = 0; k < 400; k++) {
   const v = E.validate(c); assert(v.ok, JSON.stringify(v.errors));
   const left = c.slots.slice(); if (extra) left[extra - 1]++;
   const room = c.caps.map(([x, y]) => ({ X: Math.min(x, c.sites.X.demand), Y: Math.min(y, c.sites.Y.demand) }));
-  let max = 0;
-  (function go(i, value) {
-    if (i === 12) { max = Math.max(max, value); return; }
-    go(i + 1, value);
+  let max = 0, top = {}, short = {}; const worth = [0, 2000, 5000, 20000][k % 4];
+  const beat = (a, b) => { if (!b) return true; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) return a[i] > b[i]; return false; };
+  // n farmers, spare: pickups before the last day, moved tonnes, far: km one way, bad: a trip that loses money is in it.
+  (function go(i, value, n, spare, moved, far, bad) {
+    if (i === 12) {
+      max = Math.max(max, value); if (bad) return;
+      for (const [id, v] of [['farmers', [n, value]], ['deadline', [n, spare, value]], ['balance', [value + worth * n]]]) if (beat(v, top[id])) top[id] = v;
+      if (beat([-far, value], short[moved])) short[moved] = [-far, value]; return;
+    }
+    go(i + 1, value, n, spare, moved, far, bad);
     const l = c.lots[i]; if (l.off) return;
     const t = l.gross - l.fodder - Math.ceil(l.gross / 5);
     for (const j of l.buyers) {
@@ -51,14 +57,20 @@ for (let k = 0; k < 400; k++) {
       for (let d = l.a - 1; d < l.b; d++) {
         if (!left[d] || room[d][j] < t) continue;
         left[d]--; room[d][j] -= t;
-        go(i + 1, value + t * ((100 - l.moisture) * s.yield * s.price / 100 - s.processing - c.collection) - 2 * c.rate * dist - c.fee);
+        const earn = t * ((100 - l.moisture) * s.yield * s.price / 100 - s.processing - c.collection) - 2 * c.rate * dist - c.fee;
+        go(i + 1, value + earn, n + 1, spare + (d + 1 < l.b), moved + t, far + dist, bad || earn < -1e-6);
         left[d]++; room[d][j] += t;
       }
     }
-  })(0, 0);
+  })(0, 0, 0, 0, 0, 0, false);
   const r = E.solve(c, extra);
   near(r.margin, max, 'brute force ' + k); assert(E.check(c, r, extra)); random++;
   near(E.run(c)[extra].margin, r.margin, 'run equals solve');
+  // The other goals, against the same brute force.
+  const g = Object.fromEntries(E.goals(c, extra, worth).map(v => [v.id, v])), km = Object.entries(short).filter(([m]) => +m >= r.tonnes).reduce((a, [, v]) => (beat(v, a) ? v : a), null), eq = (a, b, m) => a.forEach((v, i) => near(v, b[i], `${m} ${k}`));
+  for (const v of Object.values(g)) { assert(v.checked && E.check(c, v, extra)); assert.equal(v.farmers, v.plan.length); }
+  assert.deepEqual(g.money.plan, r.plan); eq([g.farmers.farmers, g.farmers.margin], top.farmers, 'farmers'); eq([g.deadline.farmers, g.deadline.spare, g.deadline.margin], top.deadline, 'deadline'); eq([g.balance.margin + worth * g.balance.farmers], top.balance, 'balance'); assert(g.km.tonnes >= r.tonnes); eq([-g.km.km, g.km.margin], km, 'km');
+  for (const id of ['farmers', 'deadline', 'km', 'balance']) if (String(g[id].plan) !== String(r.plan)) other[id] = (other[id] || 0) + 1;
   // An extra truck can never hurt, and no simple rule can beat the exact plan.
   const a = E.analyse(c); a.results.forEach(q => assert(q.margin >= a.results[0].margin - 1e-6));
   a.rules.forEach(q => { assert(q.margin <= a.results[0].margin + 1e-6); assert(E.check(c, E.score(c, q.plan))); });
@@ -127,4 +139,5 @@ const wide = E.seed(); wide.slots = [3, 3, 3, 3]; wide.caps = wide.caps.map(() =
 wide.sites.X.demand = wide.sites.Y.demand = 100; wide.sites.X.maxMoisture = 99;
 wide.lots.forEach(l => Object.assign(l, { a: 1, b: 4, buyers: 'XY', crop: 'Rice' }));
 const t0 = performance.now(); E.analyse(wide); const ms = performance.now() - t0;
+console.log('other goals matched brute force in every random case; plans that differed from the money plan:', JSON.stringify(other));
 console.log(`all engine checks passed: ${bench} benchmark plans, ${random} random cases; worst case ${Math.round(ms)} ms`);

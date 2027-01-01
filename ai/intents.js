@@ -11,6 +11,7 @@ function agentIntents() {
     [/\bwhat (?:should|must|can|do|shall) (?:i|we|you|the (?:coordinator|cooperative|co-operative))\b[^.?]*\b(?:do|decide|recommend|suggest)\b|\bnext (?:step|action|move)s?\b|\bwhat(?:'s| is)? (?:now|next)\b/g, ' ~next '],
     [/\b(?:not worth|no longer worth|stop being worth|not pay|lose its value)\b/g, ' ~worthless '], [/\b(?:clear|cleared|ready) by\b|\blast (?:possible )?day\b|\brun(?:s|ning)? out of time\b|\bin time\b/g, ' ~deadline '],
     [/\bleft after costs\b/g, ' ~money '], [/\b(?:left|leave|leaving|leaves) out\b|\bwithout (?=field)/g, ' ~drop '], [/\b(?:left|stay|stays) (?:behind|in the field)\b/g, ' ~assign '], [/\b(?:cost|costs|rate) per km\b/g, ' ~transport '], [/\bhow (?:likely|probable)\b/g, ' ~chance '],
+    [/\b(?:most|more|as many|maximum number of) farmers\b(?! is)|\bwhat matters most\b|\bother goals?\b/g, ' ~goal '], [/\bdry enough\b|\bready (?:to|for) (?:collect|collection|load|loading|be collected)\b|\btoo wet\b/g, ' ~moist '],
     [/\bwhat can you (?:do|answer)\b|\bwho are you\b|\bhow do you work\b/g, ' ~help '], [/\bright now\b/g, ' ~now '], [/\bbest plan\b/g, ' ~next ']
   ];
   const WORDS = {
@@ -19,6 +20,7 @@ function agentIntents() {
     extra: 'extra additional book booking add adding hire hiring rent', compare: 'compare comparing comparison versus vs which', worth: 'worth worthwhile pays pay value benefit gain gains', worthless: 'worthless pointless useless',
     why: 'why reason reasons explain explanation because', whatif: 'if suppose happens happen happening imagine assume assuming', affect: 'affect affects affected affecting impact impacts hit hits hurt hurts', risk: 'risk risks risky danger endangered vulnerable threatened unsafe problem problems',
     urgent: 'urgent urgency hurry soonest', deadline: 'deadline deadlines', money: 'margin margins money profit profits earn earns earnings revenue sales income cost costs financial finances rupees', plan: 'plan plans planning schedule schedules',
+    goal: 'goal goals priority priorities objective objectives fair fairer fairest fairness fairly emission emissions co2 carbon shortest balance balanced',
     describe: 'describe summarise summarize summary overview show tell current today', next: 'recommend recommendation recommendations advise advice suggest suggestion', valid: 'valid validate validated legal check checked checks verify verified rules feasible allowed',
     moist: 'moisture moist wet wetter drier dry dryer drying damp measure remeasure', price: 'price prices', transport: 'transport diesel fuel petrol transportation freight', fire: 'fire fires burn burns burning burned smoke nasa satellite satellites firms viirs', drop: 'drop dropped skip skipped remove removed exclude excluded',
     assign: 'assigned assign allocated allocation scheduled selected select chosen choose chose picked sent send goes go going collected collect collection pickup pickups left moved place placed', field: 'field fields farmer farmers farm farms lot lots', help: 'help hi hello hey', now: 'now currently'
@@ -76,6 +78,7 @@ function agentIntents() {
     { id: 'margin', need: { money: 3 }, plus: { plan: 1, describe: 1, assign: 1, now: 1 } },
     { id: 'weather', need: { chance: 3 }, plus: { rain: 2, day: 1 } },
     { id: 'moisture', need: { moist: 3 }, plus: { field: 1, compare: 1 } },
+    { id: 'goals', need: { goal: 4 }, plus: { plan: 1, compare: 1, field: 1, describe: 1 } },
     { id: 'next_step', need: { next: 4 }, plus: { plan: 1, now: 1 } },
     { id: 'explain_plan', need: { plan: 2, 'why|describe|now': 2 }, plus: { describe: 1, now: 1 } },
     { id: 'validate', need: { valid: 3 }, plus: { plan: 2 } },
@@ -84,8 +87,8 @@ function agentIntents() {
   ];
   const ASK = { what_if_rain: e => `What happens if it rains on ${e.days[0] ? `Day ${e.days[0]}` : 'any day'}?`, what_if_truck: e => `What happens if a truck breaks down on ${e.days[0] ? `Day ${e.days[0]}` : 'any day'}?`, what_if_hub: e => `What happens if ${e.hubs[0] === 'Y' ? 'Compost' : 'Briquettes'} is closed on ${e.days[0] ? `Day ${e.days[0]}` : 'any day'}?`,
     what_if_numbers: () => 'What happens if prices fall 20%?', sensitivity: () => 'What would make the extra truck worthless?', compare_trucks: () => 'Compare an extra truck on each day', why_hub: e => `Why was this hub selected for Field ${e.fields[0] || 'D'}?`, why_field: e => `Why is Field ${e.fields[0] || 'J'} where it is in the plan?`,
-    fields_at_risk: () => 'Which fields are at risk?', urgent_deadlines: () => 'Which fields have urgent deadlines?', margin: () => 'What is the current collection margin?', weather: () => 'What is the chance of rain?', moisture: () => 'Which fields should I measure for moisture again?', next_step: () => 'What should the coordinator do next?', explain_plan: () => 'Explain the current plan', validate: () => 'Does the plan pass the check?', fires: () => 'What does the fire study show?', help: () => 'What can you answer?' };
-  const SUPPORTED = ['next_step', 'explain_plan', 'compare_trucks', 'why_field', 'fields_at_risk', 'urgent_deadlines', 'margin', 'what_if_rain', 'what_if_truck', 'what_if_hub'];
+    fields_at_risk: () => 'Which fields are at risk?', urgent_deadlines: () => 'Which fields have urgent deadlines?', margin: () => 'What is the current collection margin?', weather: () => 'What is the chance of rain?', moisture: () => 'Which fields should I measure for moisture again?', next_step: () => 'What should the coordinator do next?', explain_plan: () => 'Explain the current plan', validate: () => 'Does the plan pass the check?', goals: () => 'Which plan serves the most farmers?', fires: () => 'What does the fire study show?', help: () => 'What can you answer?' };
+  const SUPPORTED = ['next_step', 'explain_plan', 'compare_trucks', 'why_field', 'fields_at_risk', 'urgent_deadlines', 'margin', 'goals', 'what_if_rain', 'what_if_truck', 'what_if_hub'];
   const option = (id, e) => ({ label: ASK[id](e), question: ASK[id](e) }), blank = { fields: [], days: [], hubs: [] };
   const clarify = (why, options, found, intent = null) => ({ kind: 'clarify', intent, why, options, found }), refuse = (why, found) => ({ kind: 'unsupported', why, options: SUPPORTED.map(id => option(id, { ...blank, days: id.startsWith('what_if') ? [3] : [] })), found });
   const EVENT = { what_if_rain: /rain|storm|shower|~rain/, what_if_truck: /~break|break|broke|truck|lorry/, what_if_hub: /hub|clos|shut/ };
@@ -96,7 +99,7 @@ function agentIntents() {
   function doubt(top, e, I, s, raw, found) {
     const uses = `${USES[top] || ''}${top === 'what_if_numbers' && I.has('drop') ? ' fields' : ''}`, test = top.startsWith('what_if'), events = [['rain', 'what_if_rain'], ['break', 'what_if_truck'], ['close', 'what_if_hub']].filter(([k, id]) => I.has(k) && id !== top && !(k === 'rain' && top === 'weather')).map(v => v[1]);
     const ask = (why, ids = [top], v = e) => clarify(why, [...new Set(ids)].map(id => option(id, v)), found, top), none = { ...blank }, list = k => pretty({ ...blank, ...(Array.isArray(e[k]) ? { [k]: e[k] } : { [k]: e[k] }) });
-    if (events.length && top !== 'fires') return ask('If this has already happened, report it on the Harvest page. I can also test what it would do, one thing at a time.', events);
+    if (events.length && top !== 'fires') return ask('If this has already happened, report it on the Harvest page. I can also test what it would do, one thing at a time. For several problems together, use the Scenario Explorer on the Plan page.', events);
     if ((test || ['fields_at_risk', 'urgent_deadlines'].includes(top)) && (/\b(?:not|never|no|without)\b|n't\b/.test(s) || (top === 'what_if_rain' && /\bstop/.test(s)))) return ask(['what_if_rain', 'what_if_truck', 'what_if_hub'].includes(top) ? 'The plan already assumes that nothing goes wrong. I can test what happens if something does.' : 'I cannot read a question with "not" safely. Is this what you want to ask?');
     if (['what_if_truck', 'compare_trucks'].includes(top) && /\b(?:two|three|four|[2-9]|all|both|several|many|every|more)\s+(?:more |extra |additional |of the |the )?(?:trucks|lorries|vehicles)\b/.test(s)) return ask('I test one truck at a time.', [top], { ...e, hubs: [] });
     if (['what_if_rain', 'what_if_truck', 'what_if_hub'].includes(top)) {
@@ -140,7 +143,7 @@ function agentIntents() {
     const [top, best] = list[0];
     if (unknown.length > 1 && unknown.length >= known) return clarify(`I do not know the words ${unknown.slice(0, 3).map(w => `"${w}"`).join(', ')}. Is this what you want to ask?`, list.slice(0, 2).map(([id]) => option(id, e)), found, top);
     const place = id => s.search(EVENT[id]);
-    if (events.length > 1 && events.includes(top)) return clarify('I test one problem at a time. Which one first?', events.sort((a, b) => place(a) - place(b)).map((id, i) => option(id, { ...e, days: e.days.length > 1 ? [e.days[i] ?? e.days[0]] : e.days })), found, top);
+    if (events.length > 1 && events.includes(top)) return clarify('I test one problem at a time here. For several problems together, use the Scenario Explorer on the Plan page. Which one first?', events.sort((a, b) => place(a) - place(b)).map((id, i) => option(id, { ...e, days: e.days.length > 1 ? [e.days[i] ?? e.days[0]] : e.days })), found, top);
     const tied = list.filter(v => v[1] === best).map(v => v[0]); if (tied.length > 1) return clarify('I can read this in more than one way. Which do you mean?', tied.slice(0, 3).map(id => option(id, e)), found);
     const unsure = doubt(top, e, I, s, text, found); if (unsure) return unsure;
     const r = { kind: 'intent', intent: top, fields: e.fields, days: e.days, hubs: e.hubs, found };

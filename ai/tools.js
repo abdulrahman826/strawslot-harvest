@@ -1,6 +1,6 @@
 /* The agent's tools. Every number the agent uses comes from here, and here it comes from the engine or the rain model.
    All tools only read. None can change a plan. */
-function agentTools(E, P) {
+function agentTools(E, P, R) {
 'use strict';
 const HUB = { X: 'Briquettes', Y: 'Compost' }, KEY = { Briquettes: 'X', Compost: 'Y' };
 const day = (min = 1) => ({ type: 'integer', minimum: min, maximum: 4 }), field = { type: 'string', enum: [...'ABCDEFGHIJKL'] }, hub = { type: 'string', enum: ['Briquettes', 'Compost'] };
@@ -18,6 +18,10 @@ const TOOLS = [
   tool('explain_plan_decision', 'Looked up why a field is where it is', 'What each hub would pay or refuse, what the field does in the option, and what the whole plan loses without it.', { field, option }, ['field', 'option']),
   tool('calculate_incremental_margin', 'Split a gain into sales and costs', 'Difference between two options in straw, sales, each cost and money left.', { from: option, to: option }, ['from', 'to']),
   tool('validate_collection_plan', 'Ran the separate checker', 'Replays trips against every rule, without the solver. Give an option, or your own trips.', { option, trips: { type: 'array', maxItems: 20, items: { type: 'object', properties: { day: day(), field, hub }, required: ['day', 'field', 'hub'], additionalProperties: false } } }),
+  tool('separate_problems', 'Took the problems apart', 'Plans again with each reported problem alone, and with each one taken away, to see which one hurts most.'),
+  tool('find_trucks_needed', 'Counted the trucks needed', 'The fewest extra trucks, up to three, that keep every affected farmer who can still be saved, and who cannot be saved by any truck.'),
+  tool('compare_goals', 'Compared other goals', 'Solves the days again for other goals: most farmers, safe deadlines, fewest km, and a balance. All follow the same rules.', { option }, ['option']),
+  tool('check_field_readiness', 'Checked which straw is dry enough', 'Moisture against the limits, a range for later days, the chance of damp days, and which reading would be worth most.', { option }, ['option']),
   tool('get_fire_history', 'Read the fire study', 'Tested results of the separate fire study on real satellite records. It has no link to the example fields.')
 ];
 
@@ -40,7 +44,7 @@ function createTools(ctx) {
   const { scenario: c, week, weather } = ctx, whole = n => Math.round(n) + 0, pct = n => Math.round(1000 * n) / 10, lot = id => c.lots.find(l => l.id === id);
   const broken = week ? E.broken(c, week) : [], mode = !week ? 'before_harvest' : broken.length ? 'problem_waiting' : 'harvest_running';
   const offer = mode === 'problem_waiting' ? E.replan(c, week) : null, x0 = week ? E.remaining(c, week) : c;
-  const results = !week ? E.run(c) : offer ? offer.results.map((r, i) => (E.offered(offer, broken, i) ? r : null)) : [E.score(c, [...week.done, ...week.plan]), null, null, null, null];
+  const results = !week ? E.run(c) : offer ? offer.results.map((r, i) => (E.offered(offer, broken, i) ? r : null)) : [E.tally(c, week, [...week.done, ...week.plan]), null, null, null, null];
   const ahead = i => results[i].plan.slice(week ? week.done.length : 0), checked = new Set();
   const asWeek = i => (week ? { ...week, trucks: i ? [...week.trucks, i] : week.trucks, plan: ahead(i) } : E.startWeek(i, results[i].plan));
   const legal = i => (week ? E.validWeek(c, asWeek(i)) && !E.broken(c, asWeek(i)).length : E.check(c, results[i], i));
@@ -48,11 +52,12 @@ function createTools(ctx) {
     const i = +name.slice(-1); if (results[i]) return i;
     throw new Error(mode === 'harvest_running' ? 'The harvest is running and no problem is waiting, so only option_0 (the promised plan) exists.' : `An extra truck on Day ${i} cannot run or brings nothing, so it is not offered.`);
   };
-  const trip = ([d, id, j]) => ({ day: d, field: id, hub: HUB[j], tonnes: E.tonnes(lot(id)), money_left_rs: whole(E.score(c, [[d, id, j]]).margin) });
+  const money = legs => (week ? E.tally(c, week, legs) : E.score(c, legs)).margin; // with the moisture that is known now
+  const trip = ([d, id, j]) => ({ day: d, field: id, hub: HUB[j], tonnes: E.tonnes(lot(id)), money_left_rs: whole(money([[d, id, j]])) });
   const sums = r => ({ trips: r.plan.length, straw_t: r.tonnes, money_left_rs: whole(r.margin) });
   const facts = (x, r, extra) => P.watch(x, r, extra).map(w => ({ ...w, ...(w.places ? { places: w.places.map(([d, j]) => ({ day: d, hub: HUB[j] })) } : {}) }));
   // Why a field has no truck, or null when that is for whyHeld to say.
-  const gone = l => { const did = week?.done.find(p => p[1] === l.id); return did ? `Already collected on Day ${did[0]}.` : l.off ? 'Left out by the user.' : week && l.b < week.now ? `Its last possible day, Day ${l.b}, has passed.` : null; };
+  const gone = l => { const did = week?.done.find(p => p[1] === l.id); return did ? `Already collected on Day ${did[0]}.` : l.off ? 'Left out by the user.' : week && E.deadline(week, l) < week.now ? `Its last possible day, Day ${E.deadline(week, l)}, has passed.` : week && E.deadline(week, l) < l.a ? `It must be clear by Day ${E.deadline(week, l)}, but it is ready on Day ${l.a} only.` : null; };
   let rainy = null; const rain = () => (rainy ||= P.compare(c, week, results, weather));
 
   const run = {
@@ -61,13 +66,15 @@ function createTools(ctx) {
       if (ctx.example) doubts.push('All farm numbers are the built-in made-up example.');
       if (weather.own.every(v => v === null)) doubts.push('No local forecast was entered. Rain chances come from past Octobers and Novembers only.');
       const near = c.lots.filter(l => E.tonnes(l) && l.buyers.split('').some(j => Math.abs(c.sites[j].maxMoisture - l.moisture) <= 2)).map(l => l.id);
+      const from = k => c.lots.filter(l => E.tonnes(l) && l.source === k).map(l => l.id), unsure = from('unverified'); if (unsure.length) doubts.push(`Nobody has confirmed the numbers of fields ${unsure.join(', ')}.`);
       if (near.length) doubts.push(`Moisture is within 2 points of a hub limit for fields ${near.join(', ')}. Measure these again.`);
       return { situation: mode, today: week ? week.now : 1, options_open: results.flatMap((r, i) => (r ? [`option_${i}`] : [])),
         days: E.DAYS.map(d => ({ day: d, trucks: x.slots[d - 1], briquettes_space_t: E.intake(x, d, 'X'), compost_space_t: E.intake(x, d, 'Y') })),
         fields: c.lots.map(l => ({ field: l.id, crop: l.crop, straw_to_spare_t: E.tonnes(l), moisture_pct: l.moisture, ready_day: l.a, clear_by_day: l.b, left_out_by_user: l.off,
           can_go_to: E.HUBS.filter(j => !E.blocks(x, x.lots.find(q => q.id === l.id), j).length).map(j => HUB[j]) })),
+        number_sources: Object.fromEntries(E.SOURCES.map(k => [k, from(k)])),
         moisture_limits_pct: { Briquettes: c.sites.X.maxMoisture, Compost: c.sites.Y.maxMoisture },
-        ...(week ? { problems: week.problems.map(p => ({ type: p.type, day: p.day, ...(p.hub ? { hub: HUB[p.hub] } : {}) })), finished_trips: week.done.map(trip), promised_trips: week.plan.map(trip), trips_that_can_no_longer_run: broken.map(trip) } : {}),
+        ...(week ? { problems: week.problems.map(p => ({ ...p, text: E.tell(p) })), finished_trips: week.done.map(trip), promised_trips: week.plan.map(trip), trips_that_can_no_longer_run: broken.map(trip) } : {}),
         doubtful_inputs: doubts };
     },
     analyse_collection_plan({ option }) {
@@ -120,7 +127,7 @@ function createTools(ctx) {
       const i = index(option), l = lot(field), leg = ahead(i).find(p => p[1] === field), x = structuredClone(x0), q = x.lots.find(v => v.id === field);
       const past = gone(l); if (past) return { field, option, planned: past };
       const why = leg ? null : E.whyHeld(x, { plan: ahead(i) }, i, q).text, out = { field, option, planned: leg ? trip(leg) : 'No truck', why_no_truck: why,
-        hubs: E.HUBS.map(j => { const no = E.blocks(x, q, j); return { hub: HUB[j], km: E.km(l, j), ...(no.length ? { refused_because: no } : { money_left_rs: whole(E.score(c, [[l.a, field, j]]).margin) }) }; }) };
+        hubs: E.HUBS.map(j => { const no = E.blocks(x, q, j); return { hub: HUB[j], km: E.km(l, j), ...(no.length ? { refused_because: no } : { money_left_rs: whole(money([[Math.max(l.a, week?.now || 1), field, j]])) }) }; }) };
       if (!week && leg) { q.off = true; const r = E.solve(x, i); out.best_plan_without_this_field = { ...sums(r), less_than_with_it_rs: whole(results[i].margin - r.margin) }; }
       return out;
     },
@@ -139,6 +146,36 @@ function createTools(ctx) {
       for (const d of E.DAYS) { const on = legs.filter(p => p[0] === d); if (on.length > x.slots[d - 1]) why.push(`Day ${d} has ${x.slots[d - 1]} trucks, not ${on.length}.`);
         for (const j of E.HUBS) { const t = E.sum(on.filter(p => p[2] === j).map(p => E.tonnes(lot(p[1])))); if (t > E.intake(x, d, j)) why.push(`${HUB[j]} takes ${E.intake(x, d, j)} t on Day ${d}, not ${t}.`); } }
       const ok = E.check(x, E.score(x, legs)); return { checked: 'your trips', legal: ok, broken_rules: why, note: 'Trips given by hand can never be recommended. Only options can.' };
+    },
+    separate_problems() {
+      if (mode !== 'problem_waiting' || week.problems.length < 2) throw new Error('There are not two problems to take apart.');
+      const solved = problems => { const w = { ...week, problems }; return { off: E.broken(c, w).map(p => p[1]), r: E.replan(c, w, []).results[0] }; }, promised = E.tally(c, { ...week, problems: [] }, [...week.done, ...week.plan]), all = solved(week.problems), has = r => r.plan.map(p => p[1]);
+      const list = week.problems.map(p => {
+        const alone = solved([p]), without = solved(week.problems.filter(q => q !== p)).r;
+        return { problem: E.tell(p), alone_hits: alone.off, alone_costs_rs: whole(promised.margin - alone.r.margin), if_solved_gains_rs: whole(without.margin - all.r.margin), if_solved_also_collected: has(without).filter(f => !has(all.r).includes(f)) };
+      });
+      return { together_cost_rs: whole(promised.margin - all.r.margin), added_up_alone_rs: E.sum(list.map(v => v.alone_costs_rs)), problems: list, note: 'Same trucks in every test. Compared with the promised plan.' };
+    },
+    find_trucks_needed() {
+      if (mode !== 'problem_waiting') throw new Error('No promised trip is in trouble.');
+      const ids = broken.map(p => p[1]), rainy = d => week.problems.some(p => p.type === 'rain' && p.day === d), open = E.DAYS.filter(d => d >= week.now && !rainy(d));
+      const can = id => { const l = x0.lots.find(v => v.id === id); return open.filter(d => d >= l.a && d <= l.b && E.HUBS.some(j => !E.blocks(x0, l, j).length && E.intake(x0, d, j) >= E.tonnes(l) && E.score(x0, [[d, id, j]]).margin >= -1e-6)); };
+      const hope = ids.filter(id => can(id).length), days = open.filter(d => hope.some(id => can(id).includes(d))), lost = r => hope.filter(id => !r.plan.some(p => p[1] === id)), now = lost(offer.results[0]);
+      let best = { days: [], lost: now, r: offer.results[0] };
+      for (let size = 1, sets = days.map(d => [d]); best.lost.length && size <= 3; size++, sets = sets.flatMap(s => days.filter(d => d >= s.at(-1)).map(d => [...s, d])))
+        for (const s of sets) { const r = E.replan(c, { ...week, trucks: [...week.trucks, ...s] }, []).results[0], q = lost(r); if (q.length < best.lost.length || (q.length === best.lost.length && s.length === best.days.length && r.margin > best.r.margin + 1e-6)) best = { days: s, lost: q, r }; }
+      return { affected: ids, lost_with_the_trucks_there_are: ids.filter(id => !offer.results[0].plan.some(p => p[1] === id)), extra_trucks_needed: best.days.length, on_days: best.days, then_collected: hope.filter(id => now.includes(id) && !best.lost.includes(id)), still_lost: best.lost, no_truck_can_save: ids.filter(id => !hope.includes(id)), money_left_rs: whole(best.r.margin), note: 'Up to three extra trucks were tried. The price of booking them is not known.' };
+    },
+    compare_goals({ option }) {
+      if (week) throw new Error('Farmers were already promised a truck, so the goal is to keep those promises.');
+      const i = index(option), list = E.goals(c, i), m = list[0], row = g => ({ goal: g.id, farmers: g.farmers, straw_t: g.tonnes, money_left_rs: whole(g.margin), less_money_rs: whole(m.margin - g.margin), km_both_ways: whole(2 * g.km), less_km: whole(2 * (m.km - g.km)), pickups_with_a_spare_day: g.spare, same_as_money_plan: String(g.plan) === String(m.plan), passed_separate_check: g.checked });
+      const more = i ? null : E.DAYS.map(d => ({ d, g: E.goals(c, d, 0, ['farmers'])[0] })).sort((a, b) => b.g.farmers - a.g.farmers || b.g.margin - a.g.margin)[0];
+      return { option, goals: list.map(row), ...(more && more.g.farmers > list[1].farmers ? { one_more_truck_for_farmers: { day: more.d, farmers: more.g.farmers, less_money_rs: whole(m.margin - more.g.margin) } } : {}), note: 'The normal plan puts money first and is not changed. No goal may use a trip that loses money.' };
+    },
+    check_field_readiness({ option }) {
+      const i = index(option), now = week ? week.now : 1, d = now === 1 ? R.damp(weather) : null, list = R.fields(x0, ahead(i), now, rain()[i].rain).filter(v => v.verdict !== 'out');
+      const rows = list.map(v => ({ field: v.field, verdict: v.verdict, hub: HUB[v.hub], limit_pct: v.limit, moisture_pct: v.moisture, number_is: v.source, ...(v.day ? { on_day: v.day } : {}), prototype_range_pct: v.range, ...(v.verdict === 'wait' && !week ? { a_good_reading_is_worth_rs: Math.floor(Math.max(0, R.worth(c, v, i)) + 1e-6) } : {}) }));
+      return { fields: rows, damp_day_chance_pct: d && d.map((p, k) => ({ day: k + 1, pct: pct(p) })), ...(d ? {} : { missing: now > 1 ? 'The chance of damp days is worked out before Day 1 only.' : 'Nobody entered the humidity of today, so there is no prediction of damp days.' }), note: 'Ranges come from a prototype curve that was never tested on other fields. The plan uses the moisture that was entered.' };
     },
     get_fire_history: () => ({ source: 'NASA FIRMS, VIIRS S-NPP satellite, Punjab and nearby, tested on 2021 to 2025', share_of_detected_fires_inside_the_chosen_tenth_of_squares_pct: [[2021, 30.1], [2022, 35.3], [2023, 35.9], [2024, 34.5], [2025, 31.6]].map(([year, rule]) => ({ year, rule })), random_choice_pct: 10,
       square_size_km: 10, limits: ['The fields in this plan are made up and have no place on the fire map.', 'The satellite misses many late-afternoon fires since about 2022.', 'Nobody has tested whether collecting straw prevented a fire.'] })

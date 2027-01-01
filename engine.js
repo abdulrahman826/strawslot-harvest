@@ -16,7 +16,7 @@ function createEngine() {
     ];
     const lots = rows.map(([t, a, b, buyers, x, y, moisture], i) => {
       const fodder = 1 + i % 3, soil = Math.ceil((t + fodder) / 4);
-      return { id: IDS[i], crop: [4, 7, 10].includes(i) ? 'Maize' : 'Rice', off: false,
+      return { id: IDS[i], crop: [4, 7, 10].includes(i) ? 'Maize' : 'Rice', off: false, source: 'demo',
         gross: t + soil + fodder, soil, fodder, a, b, buyers, x, y, moisture };
     });
     return { benchmark: false, lots, slots: [1, 2, 2, 1], caps: [[9, 17], [6, 7], [8, 9], [18, 14]],
@@ -34,6 +34,8 @@ function createEngine() {
     lot: { gross: [0, 100, 1], soil: [0, 100, 1], fodder: [0, 100, 1], moisture: [0, 99], a: [1, 4, 1], b: [1, 4, 1], x: [0, 500], y: [0, 500] },
     slot: [0, 3, 1], cap: [0, 100, 1]
   };
+  // Where the numbers of a field come from. demo: the built-in example. entered: typed in, not measured. confirmed: a person marked them as measured.
+  const SOURCES = ['demo', 'entered', 'confirmed', 'unverified'];
   function validate(raw) {
     const errors = [], bad = (path, message) => { errors.push({ path, message }); };
     const obj = v => (v && typeof v === 'object' ? v : {});
@@ -59,7 +61,10 @@ function createEngine() {
     c.caps = DAYS.map((_, i) => HUBS.map((_, h) => num(obj(obj(r.caps)[i])[h], RULES.cap, `caps.${i}.${h}`)));
     c.lots = [...IDS].map((id, i) => {
       const src = obj(obj(r.lots)[i]), path = `lots.${i}.`;
-      const l = { id, crop: src.crop, buyers: src.buyers, off: flag(src.off, path + 'off'), ...group(src, RULES.lot, path) };
+      const l = { id, crop: src.crop, buyers: src.buyers, off: flag(src.off, path + 'off'), source: src.source, ...group(src, RULES.lot, path) };
+      const seeded = Object.entries(SEED[i]).every(([k, v]) => k === 'source' || k === 'off' || l[k] === v);
+      if (!SOURCES.includes(l.source)) l.source = seeded ? 'demo' : 'unverified'; // older files have no source
+      else if (l.source === 'demo' && !seeded) l.source = 'entered'; // somebody changed a made-up number
       if (src.id !== id) bad(path + 'id', `Expected field ${id} here.`);
       if (!['Rice', 'Maize'].includes(l.crop)) bad(path + 'crop', 'Choose Rice or Maize.');
       if (!['X', 'Y', 'XY'].includes(l.buyers)) bad(path + 'buyers', 'Choose at least one hub.');
@@ -73,6 +78,7 @@ function createEngine() {
   }
 
   // ---------- model ----------
+  const SEED = seed().lots;
   const soilKept = l => Math.max(l.soil, Math.ceil(l.gross / 5));
   const tonnes = l => (l.off ? 0 : l.gross - soilKept(l) - l.fodder);
   const intake = (c, d, j) => {
@@ -93,11 +99,12 @@ function createEngine() {
       r.push('Load is more than the hub can take on these days');
     return r;
   }
-  function score(c, plan) {
+  // wetter: extra moisture points for a trip, measured during the harvest (see tally).
+  function score(c, plan, wetter) {
     let t = 0, dist = 0, revenue = 0, output = 0, processing = 0;
-    for (const [, id, j] of plan) {
-      const l = c.lots.find(v => v.id === id), s = c.sites[j], w = tonnes(l);
-      const product = w * (1 - l.moisture / 100) * s.yield;
+    for (const [d, id, j] of plan) {
+      const l = c.lots.find(v => v.id === id), s = c.sites[j], w = tonnes(l), wet = wetter ? Math.min(99, l.moisture + wetter(d, id)) : l.moisture;
+      const product = w * (1 - wet / 100) * s.yield;
       t += w; dist += km(l, j); output += product;
       revenue += product * s.price; processing += w * s.processing;
     }
@@ -114,7 +121,8 @@ function createEngine() {
   // promised: trips already promised to farmers. The order is: farmers whose trip can still run (firm) keep a pickup, then
   // as many other promised farmers as possible, then money. PROMISE extra rupees for the same day and hub mean small gains
   // never move anybody. One firm farmer outweighs twelve others, and one promised farmer outweighs any harvest.
-  function dayChoices(c, d, trips, promised, firm) {
+  // aim: another goal. It gives the value of one trip instead of its money (see goals).
+  function dayChoices(c, d, trips, promised, firm, aim) {
     const opts = [], sets = new Map(), legs = [];
     c.lots.forEach((l, i) => {
       if (d < l.a || d > l.b) return;
@@ -122,7 +130,7 @@ function createEngine() {
         if (blocks(c, l, j).length) continue;
         const leg = [d, l.id, j], s = score(c, [leg]);
         if (!c.benchmark && s.margin < -EPS) continue;
-        opts.push({ bit: 1 << i, leg, t: s.tonnes, k: s.km, m: c.benchmark ? 0 : s.margin + (firm?.some(p => p[1] === l.id) ? FIRM : promised?.some(p => p[1] === l.id) ? FAIR : 0) + (promised?.some(p => String(p) === String(leg)) ? PROMISE : 0),
+        opts.push({ bit: 1 << i, leg, t: s.tonnes, k: s.km, m: c.benchmark ? 0 : aim ? aim(s, l, d) : s.margin + (firm?.some(p => p[1] === l.id) ? FIRM : promised?.some(p => p[1] === l.id) ? FAIR : 0) + (promised?.some(p => String(p) === String(leg)) ? PROMISE : 0),
           x: j === 'X' ? s.tonnes : 0, y: j === 'Y' ? s.tonnes : 0 });
       }
     });
@@ -139,10 +147,11 @@ function createEngine() {
     })(0, 0, 0, 0, 0, intake(c, d, 'X'), intake(c, d, 'Y'));
     return [...sets.values()];
   }
-  function search(c, days) {
+  // tail: an extra value for the set of fields that was collected in the end.
+  function search(c, days, tail) {
     const memo = days.map(() => []), end = { m: 0, t: 0, k: 0, legs: [] };
     function best(d, used) {
-      if (d === days.length) return end;
+      if (d === days.length) return tail ? { ...end, m: tail(used) } : end;
       if (memo[d][used]) return memo[d][used];
       let win = null;
       for (const a of days[d]) {
@@ -166,6 +175,16 @@ function createEngine() {
       // An equally good reshuffle is not a reason to change anyone's plan.
       return Math.abs(r.margin - now.margin) < EPS && r.tonnes === now.tonnes && r.km === now.km ? now : r;
     })];
+  }
+  /* Other goals, on the same trucks and with the same rules. Each one is solved exactly. Nothing here changes the normal plan, which is the first one.
+     No goal may use a trip that loses money. worth: what the coordinator thinks it is worth to serve one more farmer, in rupees. */
+  function goals(c, extra = 0, worth = 5000, only = null) {
+    if (c.benchmark) return [];
+    const plan = (aim, tail) => search(c, trips(c, extra).map((n, i) => dayChoices(c, i + 1, n, undefined, undefined, aim)), tail), money = plan(), SPARE = 2e7, FARMER = 2.6e8; // one farmer outweighs twelve spare days, and one spare day outweighs any harvest
+    const moved = used => sum(c.lots.map((l, i) => (used >> i & 1 ? tonnes(l) : 0)));
+    const make = { money: () => money, farmers: () => plan(s => s.margin + FARMER), deadline: () => plan((s, l, d) => s.margin + FARMER + (d < l.b ? SPARE : 0)),
+      km: () => plan(s => s.margin - 1e7 * s.km, used => (moved(used) >= money.tonnes ? 0 : -1e13)), balance: () => plan(s => s.margin + worth) };
+    return Object.keys(make).filter(id => !only || only.includes(id)).map(id => [id, make[id]()]).map(([id, r]) => ({ id, ...r, farmers: r.plan.length, spare: r.plan.filter(p => p[0] < c.lots.find(l => l.id === p[1]).b).length, checked: check(c, r, extra) }));
   }
   // Replays a plan against every rule without using the solver.
   function check(c, r, extra = 0) {
@@ -255,28 +274,60 @@ function createEngine() {
 
   // ---------- harvest week: what is done, what went wrong, what to do next ----------
   // now: the day about to run (5 = finished). trucks: days with a booked extra truck. plan: trips promised but not yet run.
-  const startWeek = (extra, plan) => ({ now: 1, trucks: extra ? [extra] : [], done: [], problems: [], plan });
-  // A problem can be reported when it can still happen: today or later, a truck that runs, a hub that is open.
-  function canReport(c, w, p) {
-    if (w.problems.length >= 20 || p.day < w.now || w.problems.some(q => q.day === p.day && (q.type === 'rain' || (p.type === 'hub' && q.hub === p.hub)))) return false;
-    return p.type !== 'truck' || remaining(c, w).slots[p.day - 1] > 0;
+  // first: the plan as it was promised at the start, kept so that plan and outcome can be compared later.
+  const startWeek = (extra, plan) => ({ now: 1, trucks: extra ? [extra] : [], done: [], problems: [], plan, first: plan });
+  /* Problems. Each one only takes something away, so a new plan can never break a rule of the original numbers.
+     On one day: rain (no truck runs), truck (one breaks down), hub (closed), space (the hub has only so many tonnes left).
+     From the day of the report on: wet (straw measured wetter, one field or all), urgent (a field must be clear earlier), road (trips over so many km cannot run). */
+  const PROBLEM = {
+    rain: [], truck: [], hub: ['hub'], space: ['hub', 'tonnes'], wet: ['field', 'points'], urgent: ['field', 'by'], road: ['km']
+  }, FROM_NOW = ['wet', 'urgent', 'road'];
+  // One problem in words. Every page, the tools and the agent use these.
+  function tell(p) {
+    const hub = { X: 'Briquettes', Y: 'Compost' }[p.hub];
+    return { rain: `Rain on Day ${p.day}`, truck: `One truck breaks down on Day ${p.day}`, hub: `${hub} closed on Day ${p.day}`, space: `${hub} has space for only ${p.tonnes} t on Day ${p.day}`, wet: `${p.field ? `Field ${p.field}` : 'All straw'} ${p.points} points wetter`, urgent: `Field ${p.field} must be clear by Day ${p.by}`, road: `No trip over ${p.km} km` }[p.type];
   }
-  // The scenario that is left: past days, moved fields, rain, broken trucks and closed hubs are taken out.
+  function goodProblem(p) {
+    const need = PROBLEM[p?.type]; if (!Object.hasOwn(PROBLEM, p?.type) || !DAYS.includes(p.day)) return false;
+    const ok = { hub: HUBS.includes(p.hub), tonnes: Number.isInteger(p.tonnes) && p.tonnes >= 0 && p.tonnes <= 100, points: Number.isFinite(p.points) && p.points > 0 && p.points <= 50,
+      by: DAYS.includes(p.by) && p.by >= p.day, km: Number.isFinite(p.km) && p.km >= 0 && p.km <= 500, field: IDS.includes(p.field) && p.field.length === 1 || (p.type === 'wet' && p.field === undefined) };
+    return need.every(k => ok[k]) && Object.keys(p).every(k => k === 'type' || k === 'day' || need.includes(k));
+  }
+  // A problem can be reported when it can still happen and changes something: today or later, a truck that runs, a hub that is open.
+  function canReport(c, w, p) {
+    if (!goodProblem(p) || w.problems.length >= 20 || w.now > 4 || p.day < w.now || (FROM_NOW.includes(p.type) && p.day !== w.now)) return false;
+    const x = remaining(c, w), l = x.lots.find(v => v.id === p.field), rain = w.problems.some(q => q.type === 'rain' && q.day === p.day);
+    if (p.type === 'rain') return !rain;
+    if (p.type === 'truck') return x.slots[p.day - 1] > 0;
+    if (p.type === 'hub') return !rain && !w.problems.some(q => q.type === 'hub' && q.day === p.day && q.hub === p.hub);
+    if (p.type === 'space') return !rain && p.tonnes < intake(x, p.day, p.hub);
+    if (p.type === 'road') return p.km < x.radius;
+    if (p.type === 'urgent') return !l.off && p.by < l.b;
+    return p.field ? !l.off : x.lots.some(v => !v.off);
+  }
+  // The scenario that is left: past days, moved fields and everything that the problems took away are taken out.
   function remaining(c, w) {
     const x = JSON.parse(JSON.stringify(c)), hit = (type, d, hub) => w.problems.filter(p => p.type === type && p.day === d && p.hub === hub).length;
     x.slots = DAYS.map(d => (d < w.now || hit('rain', d) ? 0 : Math.max(0, c.slots[d - 1] + w.trucks.filter(n => n === d).length - hit('truck', d))));
-    x.caps = c.caps.map((cap, i) => cap.map((v, h) => (hit('hub', i + 1, HUBS[h]) ? 0 : v)));
+    x.caps = c.caps.map((cap, i) => cap.map((v, h) => (hit('hub', i + 1, HUBS[h]) ? 0 : Math.min(v, ...w.problems.filter(p => p.type === 'space' && p.day === i + 1 && p.hub === HUBS[h]).map(p => p.tonnes)))));
+    x.radius = Math.min(c.radius, ...w.problems.filter(p => p.type === 'road').map(p => p.km));
     x.lots.forEach(l => {
+      l.moisture = Math.min(99, l.moisture + wetter(w, 4, l.id)); l.b = deadline(w, l);
       if (w.done.some(p => p[1] === l.id) || l.b < w.now) l.off = true; else l.a = Math.max(l.a, w.now);
+      if (l.a > l.b) l.off = true; // it has to be clear before it is even ready
     });
     return x;
   }
-  // Promised trips that can no longer run as promised.
+  const wetter = (w, d, id) => sum(w.problems.filter(p => p.type === 'wet' && p.day <= d && (!p.field || p.field === id)).map(p => p.points));
+  // Money of a whole harvest: a trip counts with the moisture that was known on its day.
+  const tally = (c, w, plan) => score(c, plan, w.problems.some(p => p.type === 'wet') ? (d, id) => wetter(w, d, id) : undefined);
+  // Promised trips that can no longer run as promised. If a day has too few trucks, or a hub too little space, all trips that share it are affected.
   function broken(c, w) {
-    const x = remaining(c, w);
+    const x = remaining(c, w), lot = id => x.lots.find(l => l.id === id);
     return DAYS.flatMap(d => {
-      const legs = w.plan.filter(p => p[0] === d), lost = legs.filter(p => blocks(x, x.lots.find(l => l.id === p[1]), p[2]).length || !intake(x, d, p[2]) || !x.slots[d - 1]);
-      return legs.length - lost.length > x.slots[d - 1] ? legs : lost;
+      const legs = w.plan.filter(p => p[0] === d), lost = legs.filter(p => d < lot(p[1]).a || d > lot(p[1]).b || blocks(x, lot(p[1]), p[2]).length || !intake(x, d, p[2]) || !x.slots[d - 1]);
+      for (const j of HUBS) { const rest = legs.filter(p => p[2] === j && !lost.includes(p)); if (sum(rest.map(p => tonnes(lot(p[1])))) > intake(x, d, j)) lost.push(...rest); }
+      return legs.length - lost.length > x.slots[d - 1] ? legs : legs.filter(p => lost.includes(p));
     });
   }
   // Index 0 is the best plan for the days left. Index d adds one more truck on day d (null when no truck can run that day, or when day d is not in more).
@@ -287,17 +338,19 @@ function createEngine() {
     const results = [now, ...DAYS.map(d => (open(d) ? search(x, base.map((v, i) => (i + 1 === d ? day(d, x.slots[i] + 1) : v))) : null))];
     results.forEach((r, i) => { if (r && !check(x, r, i)) throw new Error('A new plan failed its own safety check.'); });
     const gains = results.map(r => (r ? r.margin - now.margin : 0)), top = Math.max(...gains);
-    return { results: results.map(r => r && score(c, [...w.done, ...r.plan])), gains, best: top >= 0.5 ? gains.findIndex(g => top - g < 0.5) : 0 };
+    return { results: results.map(r => r && tally(c, w, [...w.done, ...r.plan])), gains, best: top >= 0.5 ? gains.findIndex(g => top - g < 0.5) : 0 };
   }
   // A new plan is offered when it earns more, or saves more of the farmers who were hit (off), than the trucks there are.
   const offered = (o, off, i) => !!o.results[i] && (!i || o.gains[i] >= .5 || off.filter(p => o.results[i].plan.some(q => q[1] === p[1])).length > off.filter(p => o.results[0].plan.some(q => q[1] === p[1])).length);
+  // The day a field must really be clear: the farmer may have asked for an earlier one.
+  const deadline = (w, l) => Math.min(l.b, ...w.problems.filter(p => p.type === 'urgent' && p.field === l.id).map(p => p.by));
   // Where one farmer stands. plan: the trips still ahead.
   function standing(c, w, plan, l) {
     const did = w.done.find(p => p[1] === l.id), leg = plan.find(p => p[1] === l.id);
     if (did) return { code: 'cleared', leg: did };
     if (l.off || tonnes(l) <= 0) return { code: 'out' };
-    if (leg) return { code: leg[0] === l.b ? 'tight' : 'safe', leg, spare: l.b - leg[0] };
-    return { code: l.b < w.now ? 'missed' : 'none', left: l.b - w.now };
+    const b = deadline(w, l); if (leg) return { code: leg[0] === b ? 'tight' : 'safe', leg, spare: b - leg[0] };
+    return { code: b < w.now ? 'missed' : 'none', left: b - w.now };
   }
   // Runs today's trips. The caller makes sure they are not broken first.
   const finishDay = w => ({ ...w, now: w.now + 1, done: [...w.done, ...w.plan.filter(p => p[0] === w.now)], plan: w.plan.filter(p => p[0] !== w.now) });
@@ -306,7 +359,7 @@ function createEngine() {
     try {
       const day = (v, top = 4) => Number.isInteger(v) && v >= 1 && v <= top, legs = a => Array.isArray(a) && a.every(p => Array.isArray(p) && p.length === 3 && day(p[0]) && IDS.includes(p[1]) && HUBS.includes(p[2]));
       if (c.benchmark || !day(w.now, 5) || !Array.isArray(w.trucks) || !w.trucks.every(d => day(d)) || w.trucks.length > 24 || !legs(w.done) || !legs(w.plan)) return false;
-      if (!Array.isArray(w.problems) || w.problems.length > 20 || !w.problems.every(p => day(p.day) && (p.type === 'hub' ? HUBS.includes(p.hub) : ['rain', 'truck'].includes(p.type) && p.hub === undefined))) return false;
+      if (!Array.isArray(w.problems) || w.problems.length > 20 || !w.problems.every(goodProblem) || (w.first !== undefined && !legs(w.first))) return false;
       if (w.done.some(p => p[0] >= w.now) || w.plan.some(p => p[0] < w.now)) return false;
       const all = { ...c, slots: DAYS.map(d => c.slots[d - 1] + w.trucks.filter(n => n === d).length) };
       return check(all, score(c, [...w.done, ...w.plan]));
@@ -319,7 +372,7 @@ function createEngine() {
   }
 
   return { seed, validate, RULES, soilKept, tonnes, intake, blocks, score, solve, run, check, advise,
-    changes, whyHeld, dayText, whatIfs, rulesOfThumb, analyse, startWeek, remaining, broken, replan, offered, standing, finishDay, validWeek, canReport, PROMISE, km, sum, DAYS, HUBS, IDS, CO2, TRUCK };
+    changes, whyHeld, dayText, whatIfs, rulesOfThumb, analyse, startWeek, remaining, broken, replan, tally, deadline, goodProblem, tell, goals, PROBLEM, SOURCES, offered, standing, finishDay, validWeek, canReport, PROMISE, km, sum, DAYS, HUBS, IDS, CO2, TRUCK };
 }
 globalThis.createEngine = createEngine;
 globalThis.Engine = createEngine();
