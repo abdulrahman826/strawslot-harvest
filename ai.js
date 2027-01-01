@@ -1,9 +1,9 @@
-/* Predictions and the AI adviser on the existing pages. The adviser runs on the local server (server.js), which calls the real engine.
-   This file shows what it says, next to plans worked out here. It can select an option. It can never approve one. */
+/* Predictions and the agent on the existing pages. The agent (ai/agent.js) follows fixed rules and runs in this browser, without a network.
+   This file shows what it found. It can select an option on screen. Only a person can approve a plan. */
 'use strict';
-const P = createPredict(Engine, RAIN), WEATHER_KEY = 'strawslot.weather.v1', TAG = { ai: 'AI', guess: 'Prediction', sum: 'Calculated' };
+const P = createPredict(Engine, RAIN), AG = createAgent(Engine, P), SC = createScenarios(Engine, P, AG), WEATHER_KEY = 'strawslot.weather.v1', TAG = { ai: 'Agent', fact: 'Fact', reported: 'Reported', prediction: 'Prediction', 'what-if': 'What if', guess: 'Prediction', sum: 'Calculated' };
 const tag = k => `<span class="tag ${k}">${TAG[k]}</span>`, pct = n => (n > 0 && n < .005 ? 'under 1%' : n < 1 && n > .995 ? 'over 99%' : `${Math.round(100 * n)}%`);
-let weather = P.DEFAULT, ai = { ready: false, known: false, model: '' }, rainKey = '', rainData = null;
+let weather = P.DEFAULT, rainKey = '', rainData = null;
 try { weather = P.weather(JSON.parse(localStorage.getItem(WEATHER_KEY))) || P.DEFAULT; } catch { /* use the default */ }
 
 // ---------- rain: worked out in the background, then the page is drawn again ----------
@@ -13,7 +13,7 @@ function rainNow() {
   const results = !inWeek ? A.results : offer ? offer.results : [E.score(c, [...week.done, ...week.plan])], key = JSON.stringify([c, inWeek && week, weather]);
   if (key === rainKey) return rainData;
   rainKey = key; rainData = null;
-  analyse(c, { week: inWeek || null, results, weather }).then(data => { if (key === rainKey) { rainData = data; if (!playing) render(); } }, e => console.error(e));
+  work('rain', c, { week: inWeek || null, results, weather }).then(data => { if (key === rainKey) { rainData = data; if (!playing) render(); } }, e => console.error(e));
   return null;
 }
 function rainCard(i, results) {
@@ -56,95 +56,77 @@ function rainMoney() {
     <p class="muted">The average follows all 16 wet and dry stories of the week. After a rainy day the planner plans again with the trucks you have. <button class="link" data-weather>Set the weather</button></p></section>`;
 }
 
-// ---------- the adviser ----------
-const asked = new Map(); let aiCount = 0; // one entry for each situation that was shown, so nothing is asked twice
-const facts = () => ({ scenario: c, week: view === 'harvest' ? week : null, weather });
-const situation = () => JSON.stringify(facts());
-function adviser({ field, question, shown = 0, auto = false, label = 'Ask the AI adviser', quiet = false } = {}) {
+// ---------- the agent ----------
+const asked = new Map(); let askCount = 0; // one entry for each situation that was shown, so nothing is worked out twice
+const situation = () => JSON.stringify({ scenario: c, week: view === 'harvest' ? week : null, weather });
+function adviser({ field, question, shown = 0, label = 'Ask the agent', auto = true } = {}) {
   if (c.benchmark || (view === 'harvest' && week?.now > 4)) return '';
-  const body = { page: view, shown, field, question, ...facts() }, key = JSON.stringify(body);
-  let a = asked.get(key); if (!a) { a = { id: `ai-${++aiCount}`, body, at: situation(), state: 'idle', steps: [], label, quiet }; asked.set(key, a); if (asked.size > 60) asked.delete(asked.keys().next().value); }
-  if (auto && ai.ready && a.state === 'idle') setTimeout(() => { if (a.state === 'idle' && document.getElementById(a.id)) askAI(a); }, 1200);
-  return `<div class="ai" id="${a.id}" aria-live="polite">${aiHTML(a)}</div>`;
+  const body = { page: view, shown, field, question, scenario: c, week: view === 'harvest' ? week : null, weather, before: view === 'plan' && prior || undefined }, other = week && ['plan', 'fields', 'money'].includes(view), key = JSON.stringify([body, !!other]); // other: these pages plan all four days; the days that are left belong to the Harvest page
+  let a = asked.get(key); if (!a) { a = { id: `ai-${++askCount}`, body, at: situation(), state: 'idle', label }; asked.set(key, a); if (asked.size > 60) asked.delete(asked.keys().next().value); }
+  if (auto && (!other || question) && a.state === 'idle') askAgent(a);
+  return `${other ? '<p class="muted">A harvest is running. This page plans all four days from the start. For the days that are left, use the <a href="#harvest">Harvest page</a>.</p>' : ''}<div class="ai" id="${a.id}" aria-live="polite">${aiHTML(a)}</div>`;
 }
 const find = id => [...asked.values()].find(a => a.id === id);
 function redraw(a) { const el = document.getElementById(a.id), focus = el?.contains(document.activeElement); if (el) { el.innerHTML = aiHTML(a); if (focus) { el.tabIndex = -1; el.focus({ preventScroll: true }); } } }
 const options = () => (view === 'harvest' ? (offer ? offer.results : [null]) : A.results);
+function askAgent(a) {
+  a.state = 'busy'; redraw(a);
+  work('agent', a.body).then(r => { if (r.kind === 'error') throw new Error(r.why); a.answer = r; a.state = 'done'; }).catch(e => { a.error = e.message; a.state = 'error'; }).then(() => { redraw(a); if (a.body.question) document.getElementById(a.id)?.scrollIntoView({ block: 'start' }); });
+}
+const choices = list => (list?.length ? `<div class="ideas">${list.map(o => `<button type="button" data-q="${esc(o.question)}">${esc(o.label)}</button>`).join('')}</div>` : '');
 function aiHTML(a) {
-  if (!ai.ready) return a.quiet ? '' : `<p class="muted">${!ai.known ? 'Looking for the AI adviser...' : 'The AI adviser is off. Everything else works without it. <button class="link" data-setup>How to turn it on</button>'}</p>`;
   if (a.state === 'idle') return `<button class="btn" data-ask="${a.id}">${a.label}</button>`;
-  if (a.state === 'busy') return `<p class="busyline">${a.steps.length ? 'Studying the results...' : 'Reading the situation...'}</p>${stepList(a.steps)}`;
-  if (a.state === 'error') return `<p><b>No AI advice this time.</b> ${esc(a.error)} The plan on this page is not affected.</p><button class="btn" data-ask="${a.id}">Try again</button>`;
-  if (a.state === 'hidden') return `<p class="muted">You set this advice aside. <button class="link" data-show="${a.id}">Show it again</button></p>`;
-  const r = a.answer, i = r.choice === 'none' ? -1 : +r.choice.slice(-1), plan = a.at === situation() && a.body.page === view && JSON.stringify(options()[i]?.plan) === JSON.stringify(a.plan) ? options()[i] : null, chosen = view === 'harvest' ? offer?.pick : extra;
-  const more = [['Could go wrong', r.risks], ['Assumes', r.assumptions], ['Not certain', r.unsure]].filter(v => v[1].length);
-  return `<p class="headline">${esc(r.headline)}</p>
-    ${plan ? `<div class="pick"><p><b>${i ? `One more truck on Day ${i}` : 'The trucks you have'}</b>: ${t(plan.tonnes)}, ${rs(plan.margin)} left after costs. <span class="ok">Passed the separate check</span></p><div>${i === chosen ? '<span class="muted">This plan is selected.</span>' : `<button class="btn" data-take="${a.id}">Select this plan</button>`}<button class="link" data-hide="${a.id}">Set aside</button></div></div>` : ''}
-    <ul class="why">${r.because.map(b => `<li>${esc(b.text)}</li>`).join('')}</ul>
-    <details><summary>Risks, assumptions and how it was worked out</summary>${more.map(([h, v]) => `<h3>${h}</h3><ul>${v.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`).join('')}<h3>What the AI looked at</h3>${stepList(a.steps)}</details>
-    <p class="muted">Written by AI (${esc(a.model)}). Its figures were checked against the planner's results. Its wording can still be wrong.</p>`;
+  if (a.state === 'busy') return '<p class="busyline">Working through the plan...</p>';
+  if (a.state === 'error') return `<p><b>The agent could not finish.</b> ${esc(a.error)} The plan on this page is not affected.</p><button class="btn" data-ask="${a.id}">Try again</button>`;
+  if (a.state === 'rejected') return `<p class="muted">You rejected this advice. Nothing was changed. <button class="link" data-show="${a.id}">Show it again</button></p>`;
+  const r = a.answer, understood = a.body.question && r.found?.length ? ` I found: ${esc(r.found.join(', '))}.` : '';
+  if (r.kind !== 'answer') return `<p class="headline">${{ clarify: 'I need one more detail', unsupported: 'I cannot answer that', order: 'I cannot do that' }[r.kind]}</p><p>${esc(r.why)}${understood}</p>${choices(r.options)}`;
+  // The page trusts its own plan only. If the agent worked with another one, no plan is offered.
+  const i = r.choice, plan = i !== null && a.at === situation() && a.body.page === view && JSON.stringify(options()[i]?.plan) === JSON.stringify(r.plan) ? options()[i] : null, chosen = view === 'harvest' ? offer?.pick : extra;
+  const pick = plan && ['next_step', 'compare_trucks'].includes(r.intent) ? `<div class="pick"><p><b>${i ? `One more truck on Day ${i}` : 'The trucks you have'}</b>: ${t(plan.tonnes)}, ${rs(plan.margin)} left after costs. <span class="ok">Passed the separate check</span></p><div>${i === chosen ? '<span class="muted">This plan is on screen.</span>' : `<button class="btn" data-take="${a.id}">Select this plan</button>`}<button class="link" data-hide="${a.id}">Reject advice</button></div></div>` : '';
+  return `${a.body.question ? `<p class="muted">Understood as: ${esc(KIND[r.intent])}.${understood}</p>` : ''}${answerHTML(r, pick, a.body.question ? 9 : (a.body.page === 'fields' && !a.body.field) || (view === 'harvest' && offer) ? 0 : 3, !!a.body.question)}`;
 }
-const stepList = s => (s.length ? `<ol class="steps">${s.map(v => `<li>${esc(v.label)}${v.args?.field ? `: Field ${esc(v.args.field)}` : v.args?.type ? `: ${esc({ rain: 'rain', truck: 'a truck breaks down', hub: 'a hub closes' }[v.args.type])} on Day ${esc(v.args.day)}` : ''}</li>`).join('')}</ol>` : '');
-// Questions about numbers that have changed are stopped, so they cost nothing more and do not block the next one.
-const halt = a => { a.stop.abort(); a.state = 'idle'; redraw(a); }, same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
-function dropOld() {
-  for (const a of asked.values()) if (a.state === 'busy' && !(same(a.body.scenario, c) && same(a.body.weather, weather) && (a.body.page !== 'harvest' || same(a.body.week, week)))) halt(a);
+const KIND = { next_step: 'what to do next', compare_trucks: 'compare an extra truck on each day', explain_plan: 'explain the plan', validate: 'check the plan', why_field: 'why a field is where it is', why_hub: 'why a hub was chosen', what_if_rain: 'what if it rains', what_if_truck: 'what if a truck breaks down', what_if_hub: 'what if a hub closes', what_if_numbers: 'what if a number changes', sensitivity: 'what would change the advice', fields_at_risk: 'fields at risk', urgent_deadlines: 'urgent deadlines', margin: 'the money', weather: 'chance of rain', moisture: 'moisture', fires: 'the fire study' };
+const source = tool => AG.TOOLS.find(v => v.name === tool)?.label || tool, basis = v => `<li>${tag(v.basis)} ${esc(v.text)}</li>`;
+// r: an answer of the agent. count: how many reasons show at once. Used here and in the Scenario Explorer.
+function answerHTML(r, pick = '', count = 3, sources = false) {
+  const say = (p, i, all) => `<li>${esc(p.text)}${sources && all[i + 1]?.tool !== p.tool ? `<small class="from">From: ${esc(source(p.tool))}</small>` : ''}</li>`, more = r.points.slice(count);
+  return `<p class="headline">${esc(r.headline)}</p>${pick}<ul class="why">${r.points.slice(0, count).map(say).join('')}</ul>${r.actions.length ? `<h3>What to do</h3><ul class="why todo">${r.actions.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${more.length || r.risks.length ? `<details><summary>More reasons, and what is not certain</summary><ul class="why">${more.map(say).join('')}</ul><ul class="basis">${r.risks.map(basis).join('')}</ul></details>` : ''}${traceHTML(r)}`;
 }
-const dropQuestion = () => { for (const a of asked.values()) if (a.state === 'busy' && a.body.question) halt(a); };
-panel.addEventListener('close', dropQuestion);
-async function askAI(a) {
-  dropOld(); const stop = new AbortController(); Object.assign(a, { state: 'busy', steps: [], error: '', stop }); redraw(a);
-  try {
-    const send = () => fetch('api/ai', { method: 'POST', signal: stop.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(a.body) });
-    let r = await send(); if (r.status === 429) { await new Promise(d => setTimeout(d, 400)); r = await send(); } // a question that was just stopped may still be closing
-    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'The server did not answer.');
-    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let rest = '', done = null;
-    for (;;) {
-      const { value, done: end } = await reader.read(); if (end) break; rest += value;
-      for (let n; (n = rest.indexOf('\n')) >= 0; rest = rest.slice(n + 1)) { const v = JSON.parse(rest.slice(0, n)); if (v.step) { a.steps.push(v.step); redraw(a); } else if (v.error) throw new Error(v.error); else done = v.done; }
-    }
-    if (!done) throw new Error('The connection was cut.');
-    // The page trusts its own plan only. If the server worked with another one, nothing is shown. aiHTML compares again when the page comes back.
-    const i = done.answer.choice === 'none' ? -1 : +done.answer.choice.slice(-1);
-    if (i >= 0 && a.at === situation() && a.body.page === view && options()[i] && JSON.stringify(options()[i].plan) !== JSON.stringify(done.plan)) throw new Error('The advice was for a different plan.');
-    Object.assign(a, { state: 'done', answer: done.answer, plan: done.plan, model: done.model });
-  } catch (e) { if (stop.signal.aborted) return; Object.assign(a, { state: 'error', error: e instanceof TypeError ? 'StrawSlot\'s server cannot be reached.' : e.message }); }
-  redraw(a);
+function traceHTML({ trace: k, alternatives: alt, approval, headline }) {
+  return `<details class="trace"><summary>How the agent worked it out: ${k.cycles} steps</summary>
+    <h3>1. What it saw</h3><p>${esc(k.observed)}</p>${k.doubts.length ? `<ul>${k.doubts.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    <h3>2. Goals</h3><ul>${k.goals.map(g => `<li>${esc(g.goal)} <span class="muted">(${g.state})</span></li>`).join('')}</ul>
+    <h3>3. Risks it found</h3>${k.risks.length ? `<ul class="basis">${k.risks.map(basis).join('')}</ul>` : '<p>None were looked at for this question.</p>'}
+    <h3>4. Each analysis, why it was chosen, and what came back</h3><ol class="steps">${k.steps.map(v => `<li><b>${esc(v.label)}</b><br>${esc(v.why)}<br><span class="back">${esc(v.learned)}</span></li>`).join('')}</ol>
+    <h3>5. Plans it compared</h3>${alt.length ? `<ul>${alt.map(v => `<li${v.chosen ? ' class="yes"' : ''}>${v.option ? `Extra truck on Day ${v.option}` : 'The trucks you have'}: ${t(v.straw_t)}, ${rs(v.money_left_rs)}. ${esc(v.why)}</li>`).join('')}</ul>` : '<p>This question needed no comparison of plans.</p>'}
+    <h3>6. Result</h3><p>${esc(headline)}.</p><p><b>${approval.needed ? 'Your approval is needed.' : 'No approval is needed.'}</b> ${esc(approval.why)}</p><p class="muted">Why it stopped: ${esc(k.stop)} The agent follows fixed rules. It uses no language model and no internet.</p></details>`;
 }
 function take(a) {
-  const i = +a.answer.choice.slice(-1);
+  const i = a.answer.choice;
   if (a.at !== situation() || a.body.page !== view || !options()[i] || (view === 'harvest' && !E.offered(offer, offer.off, i))) return toast('The numbers have changed since this advice. Ask again.');
   if (panel.open) panel.close();
-  if (view === 'harvest') { offer.pick = i; drawWeek(); drawInsight(); toast('Selected. Read it, then approve it or cancel.'); } else { extra = i; day = 0; render(); toast(i ? `Showing the plan with an extra truck on Day ${i}.` : 'Showing the plan with your trucks.'); }
+  if (view === 'harvest') { offer.pick = i; drawWeek(); drawInsight(); toast('Selected. Read it, then approve it or cancel.'); } else { extra = i; day = 0; render(); toast(i ? `Showing the plan with an extra truck on Day ${i}. Nothing is booked.` : 'Showing the plan with your trucks.'); }
 }
 function openAsk() {
-  const ideas = { plan: ['What happens if it rains on Day 4?', 'Why is Field A left behind?', 'Is the extra truck still worth it if prices fall 20%?'], harvest: ['Which farmer is most at risk now?', 'What if a truck breaks down tomorrow?'], fields: ['Which fields should I measure again?', 'Which field loses the most if it is dropped?'], money: ['Where does the extra money come from?', 'What would make the extra truck worthless?'], fires: ['Can the fire map tell me where to send trucks?'] }[view];
-  open('Ask about this plan', `<form class="askform"><label for="q">The AI adviser can read the plan and test changes. It cannot change anything.</label><textarea id="q" rows="3" maxlength="300"></textarea><div class="ideas">${ideas.map(q => `<button type="button" data-idea>${q}</button>`).join('')}</div><button class="btn dark">Ask</button></form><div id="reply"></div>`, true);
-  const q = $('#q'); q.focus(); panel.querySelectorAll('[data-idea]').forEach(b => { b.onclick = () => { q.value = b.textContent; q.focus(); }; });
-  panel.querySelector('form').onsubmit = e => {
-    e.preventDefault(); const question = q.value.trim(); if (!question) return q.focus(); dropQuestion();
-    $('#reply').innerHTML = adviser({ question, shown: view === 'harvest' ? 0 : extra }); const a = find($('#reply .ai').id); if (['idle', 'error'].includes(a.state)) askAI(a);
-  };
-}
-function openSetup() {
-  open('Turn on the AI adviser', `<ol class="setup"><li>Copy <code>.env.example</code> to <code>.env</code> in the StrawSlot folder.</li><li>Fill in the address, the model and the key of an AI service. A model on this computer needs no key.</li><li>Run <code>node server.js</code> in the folder and open the address it prints.</li></ol><p class="muted">When it is on, the numbers of your plan are sent to that service. The key stays in the server and never reaches this page.</p>`);
+  const ideas = { plan: ['What should the coordinator do next?', 'Why was Field J assigned to Day 4?', 'What happens if rain affects Day 3?', 'Compare an additional truck on each day'], harvest: ['Which farmer is most at risk now?', 'What if a truck breaks down?', 'Which fields have urgent deadlines?'], fields: ['Which fields should I measure again?', 'Why is Field A left behind?', 'Which fields are at risk?'], money: ['What is the current collection margin?', 'What would make the extra truck worthless?', 'What if prices fall 20%?'], fires: ['Can the fire map tell me where to send trucks?'] }[view];
+  open('Ask about this plan', `<form class="askform"><label for="q">The agent reads the plan and tests changes with fixed rules. It understands questions about this plan only, and it cannot change anything.</label><textarea id="q" rows="2" maxlength="300"></textarea>${choices(ideas.map(q => ({ label: q, question: q })))}<button class="btn dark">Ask</button></form><div id="reply"></div>`, true);
+  const q = $('#q'); q.focus(); q.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); panel.querySelector('form').requestSubmit(); } };
+  panel.querySelector('form').onsubmit = e => { e.preventDefault(); const question = q.value.trim(); if (!question) return q.focus(); $('#reply').innerHTML = adviser({ question, shown: view !== 'harvest' ? extra : offer ? offer.pick : week ? 0 : extra }); };
 }
 function drawInsight() {
-  dropOld(); $('#ask').hidden = !ai.ready || !c || c.benchmark || (view === 'harvest' && week?.now > 4);
+  $('#ask').disabled = !c || c.benchmark || (view === 'harvest' && week?.now > 4);
   const best = A.advice.best[0] || 0, list = c.benchmark ? '' : watchList(plan(), extra);
-  if (view === 'plan') $('#insight').innerHTML = c.benchmark ? '' : `<section class="card"><h2>Assessment ${ai.ready ? tag('ai') : ''}</h2>${adviser({ shown: best, auto: true })}${list ? `<div class="watch"><h3>Weak points of this plan ${tag('sum')}</h3><ul>${list}</ul></div>` : ''}</section>${rainCard(extra, A.results)}`;
+  if (view === 'plan') { $('#insight').innerHTML = c.benchmark ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: best })}${list ? `<div class="watch"><h3>Weak points of this plan ${tag('sum')}</h3><ul>${list}</ul></div>` : ''}</section>${rainCard(extra, A.results)}`; drawExplorer(); }
   if (view === 'harvest') {
     const show = !c.benchmark && !(week?.now > 4), i = offer ? offer.pick : week ? 0 : extra, results = week ? (offer ? offer.results : [E.score(c, [...week.done, ...week.plan])]) : A.results;
-    $('#insight-week').innerHTML = !show ? '' : `${offer || !ai.ready ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: i, label: 'Assess this harvest' })}</section>`}${rainCard(i, results)}`;
+    $('#insight-week').innerHTML = !show ? '' : `${offer ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: i })}</section>`}${rainCard(i, results)}`;
   }
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, a = find(d.ask || d.take || d.hide || d.show);
-  if (d.weather !== undefined) openWeather(); else if (d.setup !== undefined) openSetup();
-  else if (!a) return; else if (d.ask) askAI(a); else if (d.take) take(a); else { a.state = d.hide ? 'hidden' : 'done'; redraw(a); }
+  if (d.weather !== undefined) openWeather(); else if (d.q !== undefined && $('#q')) { $('#q').value = d.q; panel.querySelector('form').requestSubmit(); }
+  else if (!a) return; else if (d.ask) askAgent(a); else if (d.take) take(a); else { a.state = d.hide ? 'rejected' : 'done'; redraw(a); }
 });
 $('#ask').onclick = openAsk;
-(async () => {
-  try { if (location.protocol.startsWith('http')) { const r = await fetch('api/ai'); if (r.ok && /json/.test(r.headers.get('content-type'))) ai = await r.json(); } } catch { /* no server: the planner works alone */ }
-  ai.known = true; if (c && A) render();
-})();

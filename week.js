@@ -1,5 +1,5 @@
 /* Harvest: run the days one by one, warn farmers early, and re-plan when something goes wrong.
-   Three helpers (Watcher, Planner, Messenger) follow fixed rules. The Adviser is the AI model (ai.js). Nothing changes until the user approves. */
+   Four helpers (Watcher, Planner, Agent, Messenger) follow fixed rules. Nothing changes until the user approves. */
 'use strict';
 const WEEK_KEY = 'strawslot.week.v1';
 let week = null, offer = null, lang = 'en', savedWeek = null; // week stays null until the first day is run or a problem is reported
@@ -103,10 +103,10 @@ function weekPanelHTML(w, next) {
     return `${pips}<h1>${problemText(w.problems.at(-1))}</h1>
       <ol class="helpers"><li><h2>Watcher</h2><p>${short ? `There are not enough trucks on Day ${last.day} for ${fields(names)}.` : `${names.length === 1 ? 'This trip' : 'These trips'} cannot run as planned: ${fields(names)}.`}</p></li>
       <li><h2>Planner</h2><fieldset class="options"><legend class="hide">Choose a new plan</legend>${options}</fieldset>${moves ? `<ul class="moves">${moves}</ul>` : ''}<p>${Math.abs(less) < .5 ? 'The plan is worth the same as before.' : `The plan is now worth ${rs(Math.abs(less))} ${less > 0 ? 'less' : 'more'} than before.`} Farmers whose trips can still run keep a pickup. The farmers affected come next, before anyone new.</p></li>
-      ${ai.ready ? `<li><h2>Adviser ${tag('ai')}</h2>${adviser({ auto: true })}</li>` : ''}
+      <li><h2>Assessment ${tag('ai')}</h2>${adviser()}</li>
       <li><h2>Messenger</h2><p>${notes.length} ${notes.length === 1 ? 'message is' : 'messages are'} ready. <button class="link" id="preview">Read first</button></p></li></ol>
       <div class="go"><button class="btn dark" id="approve">Approve new plan</button><button class="btn" id="cancel-problem">Cancel report</button></div>
-      <p class="muted">${ai.ready ? 'The Adviser is an AI model. The other helpers follow fixed rules,' : 'The helpers follow fixed rules,'} and every plan is checked. Nothing changes until you approve.</p>`;
+      <p class="muted">The helpers follow fixed rules, and every plan is checked. Nothing changes until you approve.</p>`;
   }
   const late = by('missed'), cleared = by('cleared'), live = c.lots.filter(l => E.standing(c, w, next, l).code !== 'out').length;
   if (!live) return `${pips}<h1>No fields are in this plan</h1><p>Every field is left out or has no straw to spare. Add one back on the <a href="#fields">Fields</a> page.</p>`;
@@ -146,8 +146,9 @@ function drawWeek() {
   on('cancel-problem', () => { const problems = week.problems.slice(0, -1); setWeek(problems.length || week.now > 1 ? { ...week, problems } : null); });
   on('preview', () => openNotes('Messages to send', changeNotes(week.plan, next, [week.problems.at(-1)]), false));
   on('approve', () => {
-    const notes = changeNotes(week.plan, next, [week.problems.at(-1)]);
-    const undo = setWeek({ ...week, plan: next, trucks: offer.pick ? [...week.trucks, offer.pick] : week.trucks }); openNotes('Send these messages', notes, true);
+    const notes = changeNotes(week.plan, next, [week.problems.at(-1)]); let fresh;
+    try { fresh = AG.approve({ scenario: c, week, plan: next, truck: offer.pick }); } catch (e) { return toast(e.message); } // checked once more, at the last moment
+    const undo = setWeek(fresh); openNotes('Send these messages', notes, true);
     panel.addEventListener('close', () => toast('New plan approved.', undo), { once: true }); // the open panel would cover Undo
   });
   // When the button that was used is gone, focus moves to the new heading, which also reads it out.

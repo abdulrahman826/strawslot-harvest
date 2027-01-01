@@ -1,7 +1,7 @@
 'use strict';
 const E = Engine, $ = s => document.querySelector(s), KEY = 'strawslot.v1';
 const HUB = { X: 'Briquettes', Y: 'Compost' }, CROP = { Rice: 'rice', Maize: 'maize' };
-let c = null, A = null, extra = 0, day = 0, view = 'plan', playing = false, saved = null;
+let c = null, A = null, extra = 0, day = 0, view = 'plan', playing = false, saved = null, prior = null;
 
 // ---------- words and numbers ----------
 const esc = s => String(s).replace(/[&<>"']/g, m => `&#${m.charCodeAt(0)};`);
@@ -18,15 +18,16 @@ const icon = d => `<svg viewBox="0 0 20 20" width="18" height="18" fill="current
 
 // ---------- working out a plan (in the background, or on the page if that is blocked) ----------
 let worker = null, job = 0; const waiting = new Map();
+// The same four jobs run in the worker and on the page.
+function createJobs(E, P, AG, SC) { return { analyse: c => E.analyse(c), rain: (c, x) => P.compare(c, x.week, x.results, x.weather), agent: ctx => AG.run(ctx), scenario: id => SC.run(id) }; }
 try {
-  const code = `const E=(${createEngine})(),P=(${createPredict})(E,${JSON.stringify(RAIN)});onmessage=({data:[n,c,x]})=>{try{postMessage([n,x?P.compare(c,x.week,x.results,x.weather):E.analyse(c)])}catch(e){postMessage([n,null,String(e.message)])}}`;
+  const code = `${agentTools};${agentIntents};${agentPolicy};${agentExplain};const E=(${createEngine})(),P=(${createPredict})(E,${JSON.stringify(RAIN)}),AG=(${createAgent})(E,P),SC=(${createScenarios})(E,P,AG),J=(${createJobs})(E,P,AG,SC);onmessage=({data:[n,kind,args]})=>{try{postMessage([n,J[kind](...args)])}catch(e){postMessage([n,null,String(e.message)])}}`;
   worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
   worker.onmessage = ({ data: [n, result, error] }) => { const w = waiting.get(n); waiting.delete(n); if (w) result ? w.done(result) : w.fail(new Error(error)); };
-  worker.onerror = () => { worker = null; for (const [n, w] of waiting) { waiting.delete(n); local(w.input, w.x).then(w.done, w.fail); } };
+  worker.onerror = () => { worker = null; for (const [n, w] of waiting) { waiting.delete(n); local(w.kind, w.args).then(w.done, w.fail); } };
 } catch { worker = null; }
-const local = (input, x) => new Promise((done, fail) => setTimeout(() => { try { done(x ? P.compare(input, x.week, x.results, x.weather) : E.analyse(input)); } catch (e) { fail(e); } }, 30));
-// With x it works out what rain does to the plans in x (see predict.js). Without x it solves the scenario.
-const analyse = (input, x) => (worker ? new Promise((done, fail) => { const n = ++job; waiting.set(n, { input, x, done, fail }); worker.postMessage([n, input, x]); }) : local(input, x));
+const local = (kind, args) => new Promise((done, fail) => setTimeout(() => { try { done(createJobs(E, P, AG, SC)[kind](...args)); } catch (e) { fail(e); } }, 30));
+const work = (kind, ...args) => (worker ? new Promise((done, fail) => { const n = ++job; waiting.set(n, { kind, args, done, fail }); worker.postMessage([n, kind, args]); }) : local(kind, args));
 
 // The only way a scenario gets on screen. The old plan stays until the new one is ready and checked.
 let turn = 0;
@@ -37,10 +38,11 @@ async function apply(raw, message, keptWeek = null) {
   if (!worker) dim(); // without a worker the page pauses, so say so first
   const slow = setTimeout(dim, 150);
   try {
-    const result = await analyse(v.scenario);
+    const result = await work('analyse', v.scenario);
     if (mine !== turn) return;
     stopPlay();
     const previous = c?.benchmark ? restore() : c, hadWeek = c?.benchmark ? restoreWeek(previous) : week; // undo always leads back to the person's own plan
+    prior = message && c && !c.benchmark ? A.results[0].plan : null; // the agent checks if the plan from before an edit still works
     week = null; offer = null; c = v.scenario; A = result; extra = A.advice.best[0] || 0; day = 0;
     if (!c.benchmark) { store(c); week = keptWeek && E.validWeek(c, keptWeek) ? keptWeek : null; storeWeek(); makeOffer(); }
     hideToast(); render(); if (message) toast(message + (hadWeek ? ' The harvest starts again.' : ''), () => apply(previous, null, hadWeek));
@@ -137,7 +139,7 @@ function reason(l, from = c, r = plan(), more = extra) {
 function fieldsHTML() {
   const live = c.lots.filter(l => !l.off), rain = rainNow()?.[extra];
   return `<div class="head fields"><h1>Fields</h1><p class="big">${t(E.sum(live.map(E.tonnes)))} <small>of straw free to sell</small></p><p>${t(E.sum(live.map(l => l.gross)))} in all, before soil cover and fodder.</p></div>
-  <div class="scroll"><table class="lots"><thead><tr><th>Field</th><th class="n">To spare</th><th class="n">Moisture</th><th>Collection days</th><th>${extra ? `Plan with an extra truck on Day ${extra}` : 'Plan with your trucks'}</th></tr></thead><tbody>${c.lots.map(l => {
+  ${c.benchmark ? '' : `<section class="card attention"><h2>Needs attention ${tag('ai')}</h2>${adviser({ shown: extra })}</section>`}<div class="scroll"><table class="lots"><thead><tr><th>Field</th><th class="n">To spare</th><th class="n">Moisture</th><th>Collection days</th><th>${extra ? `Plan with an extra truck on Day ${extra}` : 'Plan with your trucks'}</th></tr></thead><tbody>${c.lots.map(l => {
     const p = leg(plan(), l.id);
     return `<tr data-lot="${l.id}"><td><button class="name" id="row-${l.id}" data-lot="${l.id}">${bale(l)}<span>Field ${l.id}<small>${l.crop}</small></span></button></td>
       <td class="n">${t(E.tonnes(l))}</td><td class="n">${num(l.moisture, 1)}%</td>
@@ -175,7 +177,7 @@ function moneyHTML() {
   return `<div class="head money"><h1>Money</h1>${c.benchmark ? '' : `<p class="big">${rs(r.margin)} <small>left after costs</small></p>`}<p>${name}</p></div><div class="cards">
     ${c.benchmark ? '' : `<section class="card"><h2>What is left after costs</h2><div class="flow">${bars}</div><p class="muted">Does not include fixed costs, tax, or the price of booking the extra truck.</p></section>
     <section class="card hubs"><h2>The two hubs</h2>${hub('X')}${hub('Y')}</section>
-    <section class="card wide"><h2>${a.best.length ? `The advice to book ${dayList(a.best)} holds in ${held} of ${A.whatIfs.length} tests` : `The advice to book no extra truck holds in ${held} of ${A.whatIfs.length} tests`}</h2>${tests}<p class="muted">Each test changes one thing and works out every plan again.</p></section>${rainMoney()}<section class="card wide" ${ai.ready ? '' : 'hidden'}><h2>What is behind these numbers ${tag('ai')}</h2>${adviser({ shown: extra, label: 'Explain the money', quiet: true })}</section>`}
+    <section class="card wide"><h2>${a.best.length ? `The advice to book ${dayList(a.best)} holds in ${held} of ${A.whatIfs.length} tests` : `The advice to book no extra truck holds in ${held} of ${A.whatIfs.length} tests`}</h2>${tests}<p class="muted">Each test changes one thing and works out every plan again.</p></section>${rainMoney()}<section class="card wide"><h2>What is behind these numbers ${tag('ai')}</h2>${adviser({ shown: extra })}</section>`}
     <section class="card"><h2>Compared with simple rules</h2>${rules}<p class="muted">Same trucks and hubs, without an extra truck.</p></section>
     <section class="card"><h2>Where ${t(gross)} of straw goes</h2><div class="stack" aria-hidden="true">${parts.filter(p => p[1]).map(([, v, k]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>
       <ul class="parts">${parts.map(([l, v, k]) => `<li><i class="${k}"></i>${l}<b>${t(v)}</b></li>`).join('')}</ul>
@@ -238,7 +240,7 @@ function openLot(id) {
   open(`Field ${id}`, `<img class="hero" src="assets/${CROP[l.crop]}.webp" width="960" height="640" alt="Bales of ${l.crop === 'Rice' ? 'rice straw' : 'maize stalks'}">
     <p class="status">${p ? `<b>Day ${p[0]} to ${HUB[p[2]]}.</b> ${t(E.tonnes(l))} of ${l.crop.toLowerCase()} straw.` : `<b>Left in the field.</b> ${esc(E.whyHeld(c, plan(), extra, l).text)}`}</p>
     <ul class="checks">${checks}</ul>
-    ${c.benchmark ? '' : fieldOutlook(l) + adviser({ field: id, shown: extra, label: 'Explain this field', quiet: true })}
+    ${c.benchmark ? '' : fieldOutlook(l) + `<div class="outlook"><h3>Why this plan ${tag('ai')}</h3>${adviser({ field: id, shown: extra })}</div>`}
     ${c.benchmark ? '<p class="muted">The benchmark cannot be edited.</p>' : `<form><h3>Change this field</h3><div class="grid">
       ${field(k + 'gross', 'All straw', 't')}${field(k + 'moisture', 'Moisture', '%')}${field(k + 'soil', 'Keep for soil', 't')}${field(k + 'fodder', 'Keep as fodder', 't')}
       ${field(k + 'a', 'Ready on day')}${field(k + 'b', 'Clear by day')}${field(k + 'x', 'To Briquettes', 'km')}${field(k + 'y', 'To Compost', 'km')}
@@ -277,12 +279,12 @@ function openFiles() {
     const f = e.target.files[0]; panel.close(); if (!f) return;
     try {
       if (f.size > 1e6) throw new Error('too big');
-      const data = JSON.parse(await f.text()); await apply(data?.scenario ?? data?.inputs ?? data, 'Scenario opened.');
+      const data = JSON.parse(await f.text()); await apply(data?.scenario ?? data?.inputs ?? data, 'Scenario opened.'); prior = null; render(); // another farm has no earlier plan here
     } catch { toast('That file is not a StrawSlot scenario.'); }
   };
   $('#print').onclick = () => { panel.close(); print(); };
   $('#bench').onclick = () => { panel.close(); c.benchmark ? leaveBenchmark() : apply({ ...E.seed(), benchmark: true }); };
-  $('#reset').onclick = () => { panel.close(); apply(E.seed(), 'Back to the example.'); };
+  $('#reset').onclick = async () => { panel.close(); await apply(E.seed(), 'Back to the example.'); prior = null; render(); };
 }
 
 // ---------- page ----------

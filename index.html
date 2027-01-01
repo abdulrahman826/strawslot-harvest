@@ -10,6 +10,13 @@
 <script defer src="engine.js"></script>
 <script defer src="predict.js"></script>
 <script defer src="assets/rain.js"></script>
+<script defer src="ai/tools.js"></script>
+<script defer src="ai/intents.js"></script>
+<script defer src="ai/policy.js"></script>
+<script defer src="ai/explain.js"></script>
+<script defer src="ai/agent.js"></script>
+<script defer src="ai/scenarios.js"></script>
+<script defer src="assets/evidence.js"></script>
 <script defer src="assets/scene.js"></script>
 <script defer src="assets/region.js"></script>
 <script defer src="assets/fire.js"></script>
@@ -18,6 +25,7 @@
 <script defer src="fires.js"></script>
 <script defer src="app.js"></script>
 <script defer src="ai.js"></script>
+<script defer src="explore.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +35,7 @@
     <a href="#plan" id="tab-plan">Plan</a><a href="#harvest" id="tab-harvest">Harvest</a><a href="#fields" id="tab-fields">Fields</a><a href="#money" id="tab-money">Money</a><a href="#fires" id="tab-fires">Fires</a>
   </nav>
   <div class="tools">
-    <button class="btn" id="ask" aria-haspopup="dialog" hidden>Ask AI</button>
+    <button class="btn" id="ask" aria-haspopup="dialog" disabled>Ask AI</button>
     <button class="btn" id="edit" disabled>Edit numbers</button>
     <button class="btn" id="files" disabled aria-haspopup="dialog">Files</button>
   </div>
@@ -54,6 +62,8 @@
     <div id="stats"></div>
     <div id="insight" class="insight"></div>
     <div id="board"></div>
+    <div id="explore"></div>
+    <div id="evidence"></div>
   </section>
   <section id="view-harvest" aria-label="Harvest" hidden>
     <div class="top">

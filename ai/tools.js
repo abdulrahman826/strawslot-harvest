@@ -1,17 +1,18 @@
-/* The adviser's tools. Every number the model sees comes from here, and here it comes from the engine or the rain model.
+/* The agent's tools. Every number the agent uses comes from here, and here it comes from the engine or the rain model.
    All tools only read. None can change a plan. */
+function agentTools(E, P) {
 'use strict';
 const HUB = { X: 'Briquettes', Y: 'Compost' }, KEY = { Briquettes: 'X', Compost: 'Y' };
 const day = (min = 1) => ({ type: 'integer', minimum: min, maximum: 4 }), field = { type: 'string', enum: [...'ABCDEFGHIJKL'] }, hub = { type: 'string', enum: ['Briquettes', 'Compost'] };
 const option = { type: 'string', enum: ['option_0', 'option_1', 'option_2', 'option_3', 'option_4'], description: 'option_0 uses the trucks there are. option_N adds one truck on Day N.' };
 const tool = (name, label, description, properties = {}, required = []) => ({ name, label, description, parameters: { type: 'object', properties, required, additionalProperties: false } });
 const TOOLS = [
-  tool('get_current_farm_state', 'Read the fields, trucks and hubs', 'All fields, truck counts, hub space, the running harvest, reported problems, and doubtful or missing inputs. Call this first.'),
+  tool('get_current_farm_state', 'Read the fields, trucks and hubs', 'All fields, truck counts, hub space, the running harvest, reported problems, and doubtful or missing inputs.'),
   tool('analyse_collection_plan', 'Studied a plan', 'Trips, money, fields left out with the reason, and weak points of one option.', { option }, ['option']),
   tool('compare_truck_scenarios', 'Compared every truck option', 'Solves all options exactly and checks each one: straw, money left after costs, gain, and the average gain when it may rain.'),
   tool('get_field_risk', 'Checked one field', 'Window, deadline, spare days, moisture against hub limits, chance of a dry day, and chance that it gets collected.', { field, option }, ['field', 'option']),
   tool('evaluate_weather_impact', 'Worked out what rain could do', 'Chance of rain per day, and the average, worst and best money of one option over all wet and dry stories.', { option }, ['option']),
-  tool('simulate_disruption', 'Tried out a problem', 'Pretends that something goes wrong, then plans the days left again. Use it for questions such as "what if it rains on Day 4?".', { type: { type: 'string', enum: ['rain', 'truck', 'hub'] }, day: day(), hub, option }, ['type', 'day', 'option']),
+  tool('simulate_disruption', 'Tried out a problem', 'Pretends that something goes wrong, then plans the days left again.', { type: { type: 'string', enum: ['rain', 'truck', 'hub'] }, day: day(), hub, option }, ['type', 'day', 'option']),
   tool('run_optimisation', 'Planned again with other numbers', 'Solves everything again after changing assumptions. Leave out what stays the same.', {
     moisture_points: { type: 'number', minimum: -20, maximum: 20 }, price_percent: { type: 'number', minimum: -90, maximum: 100 }, transport_percent: { type: 'number', minimum: -90, maximum: 200 }, leave_out_field: field }),
   tool('explain_plan_decision', 'Looked up why a field is where it is', 'What each hub would pay or refuse, what the field does in the option, and what the whole plan loses without it.', { field, option }, ['field', 'option']),
@@ -34,8 +35,8 @@ function problems(schema, v, path = 'arguments') {
   return v < schema.minimum || v > schema.maximum ? bad(`must be from ${schema.minimum} to ${schema.maximum}`) : [];
 }
 
-/* ctx: { scenario, week (null before the harvest starts), weather, example } - all already checked by the server. */
-function createTools(E, P, ctx) {
+/* ctx: { scenario, week (null before the harvest starts), weather, example } - all already checked by agent.js. */
+function createTools(ctx) {
   const { scenario: c, week, weather } = ctx, whole = n => Math.round(n) + 0, pct = n => Math.round(1000 * n) / 10, lot = id => c.lots.find(l => l.id === id);
   const broken = week ? E.broken(c, week) : [], mode = !week ? 'before_harvest' : broken.length ? 'problem_waiting' : 'harvest_running';
   const offer = mode === 'problem_waiting' ? E.replan(c, week) : null, x0 = week ? E.remaining(c, week) : c;
@@ -72,7 +73,7 @@ function createTools(E, P, ctx) {
     analyse_collection_plan({ option }) {
       const i = index(option), r = results[i], x = week ? E.remaining(c, week) : c, left = { plan: ahead(i) };
       if (legal(i)) checked.add(i);
-      return { option, ...sums(r), trips: ahead(i).map(trip), fields_without_a_truck: c.lots.filter(l => !r.plan.some(p => p[1] === l.id)).map(l => ({ field: l.id, why: gone(l) || E.whyHeld(x, left, i, x.lots.find(q => q.id === l.id)).text })),
+      return { option, ...sums(r), sales_rs: whole(r.revenue), collection_cost_rs: whole(r.collection), transport_cost_rs: whole(r.transport), processing_cost_rs: whole(r.processing), driving_km_both_ways: whole(2 * r.km), trips: ahead(i).map(trip), fields_without_a_truck: c.lots.filter(l => !r.plan.some(p => p[1] === l.id)).map(l => ({ field: l.id, why: gone(l) || E.whyHeld(x, left, i, x.lots.find(q => q.id === l.id)).text })),
         weak_points: facts(x, { plan: ahead(i) }, i), passed_separate_check: legal(i) };
     },
     compare_truck_scenarios() {
@@ -80,7 +81,7 @@ function createTools(E, P, ctx) {
       return { compared_with: 'option_0', options: results.flatMap((r, i) => {
         if (!r) return []; const ok = legal(i); if (ok) checked.add(i);
         const moves = E.changes(c, week ? { plan: week.plan } : results[0], { plan: ahead(i) }).filter(m => !week || m.from || m.to).map(m => `Field ${m.id}: ${m.from ? `Day ${m.from[0]} to ${HUB[m.from[2]]}` : 'no truck'} -> ${m.to ? `Day ${m.to[0]} to ${HUB[m.to[2]]}` : 'no truck'}`);
-        return [{ option: `option_${i}`, extra_truck: i ? `Day ${i}` : 'none', ...sums(r), extra_straw_t: r.tonnes - results[0].tonnes, gain_rs: Math.floor(r.margin - results[0].margin + 1e-6), average_gain_if_it_may_rain_rs: whole(o[i].gain),
+        return [{ option: `option_${i}`, extra_truck: i ? `Day ${i}` : 'none', ...sums(r), driving_km_both_ways: whole(2 * r.km), extra_straw_t: r.tonnes - results[0].tonnes, useful: !i || (week ? true : r.margin - results[0].margin > .5), gain_rs: Math.floor(r.margin - results[0].margin + 1e-6), average_gain_if_it_may_rain_rs: whole(o[i].gain),
           ...(lost.length ? { affected_fields_still_collected: lost.filter(id => ahead(i).some(p => p[1] === id)), affected_fields_lost: lost.filter(id => !ahead(i).some(p => p[1] === id)) } : {}),
           changes: moves, passed_separate_check: ok }];
       }), ...(week ? { extra_truck_brings_nothing_or_cannot_run_on_days: E.DAYS.filter(d => !results[d]) } : {}), note: 'The gain is the most worth paying for the truck on top of its normal trip cost.' };
@@ -104,7 +105,7 @@ function createTools(E, P, ctx) {
       if (!off.length) return { what_if: { type, day: d, hub: h }, trips_hit: [], effect: 'No trip is affected.' };
       const r = E.replan(c, after);
       return { what_if: { type, day: d, hub: h }, started_from: option, trips_hit: off.map(trip), new_plans: r.results.flatMap((q, k) => (!E.offered(r, off, k) ? [] : [{ extra_truck: k ? `Day ${k}` : 'none', ...sums(q), less_than_before_rs: whole(before - q.margin),
-        hit_fields_saved: off.map(v => v[1]).filter(id => q.plan.some(v => v[1] === id)), hit_fields_lost: off.map(v => v[1]).filter(id => !q.plan.some(v => v[1] === id)) }])), passed_separate_check: true, note: 'A what-if, not one of the options to recommend.' };
+        hit_fields_saved: off.map(v => v[1]).filter(id => q.plan.some(v => v[1] === id)), hit_fields_lost: off.map(v => v[1]).filter(id => !q.plan.some(v => v[1] === id)) }])), passed_separate_check: true, note: 'A what-if, not an option.' };
     },
     run_optimisation(a) {
       const x = structuredClone(c), list = [];
@@ -113,7 +114,7 @@ function createTools(E, P, ctx) {
       if (a.transport_percent) { x.rate *= 1 + a.transport_percent / 100; x.fee *= 1 + a.transport_percent / 100; list.push(`transport ${a.transport_percent}%`); }
       if (a.leave_out_field) { lot(a.leave_out_field); x.lots.find(l => l.id === a.leave_out_field).off = true; list.push(`field ${a.leave_out_field} left out`); }
       const rs = E.run(x), adv = E.advise(x, rs), ok = rs.every((r, i) => E.check(x, r, i));
-      return { assumed: list.length ? list : ['nothing changed'], plan_before_harvest: sums(rs[0]), best_days_for_an_extra_truck: adv.best, extra_truck_worth_up_to_rs: Math.floor(adv.gain + 1e-6), passed_separate_check: ok, note: 'Plans the whole four days from the start. A what-if, not one of the options to recommend.' };
+      return { assumed: list.length ? list : ['nothing changed'], plan_before_harvest: sums(rs[0]), best_days_for_an_extra_truck: adv.best, extra_truck_worth_up_to_rs: Math.floor(adv.gain + 1e-6), passed_separate_check: ok, note: 'Plans the whole four days from the start. A what-if, not an option.' };
     },
     explain_plan_decision({ field, option }) {
       const i = index(option), l = lot(field), leg = ahead(i).find(p => p[1] === field), x = structuredClone(x0), q = x.lots.find(v => v.id === field);
@@ -137,7 +138,7 @@ function createTools(E, P, ctx) {
       }
       for (const d of E.DAYS) { const on = legs.filter(p => p[0] === d); if (on.length > x.slots[d - 1]) why.push(`Day ${d} has ${x.slots[d - 1]} trucks, not ${on.length}.`);
         for (const j of E.HUBS) { const t = E.sum(on.filter(p => p[2] === j).map(p => E.tonnes(lot(p[1])))); if (t > E.intake(x, d, j)) why.push(`${HUB[j]} takes ${E.intake(x, d, j)} t on Day ${d}, not ${t}.`); } }
-      const ok = E.check(x, E.score(x, legs)); return { checked: 'your trips', legal: ok, broken_rules: why, note: 'Your own trips can never be recommended. Only options can.' };
+      const ok = E.check(x, E.score(x, legs)); return { checked: 'your trips', legal: ok, broken_rules: why, note: 'Trips given by hand can never be recommended. Only options can.' };
     },
     get_fire_history: () => ({ source: 'NASA FIRMS, VIIRS S-NPP satellite, Punjab and nearby, tested on 2021 to 2025', share_of_detected_fires_inside_the_chosen_tenth_of_squares_pct: [[2021, 30.1], [2022, 35.3], [2023, 35.9], [2024, 34.5], [2025, 31.6]].map(([year, rule]) => ({ year, rule })), random_choice_pct: 10,
       square_size_km: 10, limits: ['The fields in this plan are made up and have no place on the fire map.', 'The satellite misses many late-afternoon fires since about 2022.', 'Nobody has tested whether collecting straw prevented a fire.'] })
@@ -149,4 +150,7 @@ function createTools(E, P, ctx) {
       try { return run[name](args); } catch (e) { return { error: e.message }; }
     } };
 }
-module.exports = { TOOLS, createTools, problems };
+return { TOOLS, HUB, KEY, createTools, problems };
+}
+globalThis.agentTools = agentTools;
+if (typeof module !== 'undefined') module.exports = agentTools;

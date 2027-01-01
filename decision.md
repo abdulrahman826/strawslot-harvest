@@ -112,7 +112,7 @@ Answers the farmer's own question: "Will my field be clear in time to sow wheat?
 | H5 | An unchanged trip counts as ₹500 extra in the search. This is **an assumption**. The money shown never includes it. | Small gains should not move people around. | Moving anybody for one rupee |
 | H6 | Three problems can be reported: rain, one truck down, a hub closed. Each covers one day. | These are the common ones, and they can be combined. | Live weather or vehicle tracking |
 | H7 | Three helpers, **Watcher**, **Planner** and **Messenger**, notice the problem, find the plan and write the messages. A person approves. | Clear roles, and nobody is told anything by mistake. | Acting without approval |
-| H8 | Watcher, Planner and Messenger follow fixed rules. The page says so and does not call them AI. Since 1 January an AI **Adviser** can stand beside them (see AI layer). | It is true, it works offline, and every step can be checked. | A language model that plans or writes messages, which could invent a date |
+| H8 | Watcher, Planner and Messenger follow fixed rules. The page says so and does not call them AI. The rule-based agent beside them is described under D1. | It is true, it works offline, and every step can be checked. | A language model that plans or writes messages, which could invent a date |
 | H9 | Messages in English, Hindi and Punjabi, with Copy and WhatsApp buttons. No phone numbers are stored. | Farmers already use WhatsApp, and the user picks the person and presses send. | Automatic sending |
 | H10 | No money figure for sowing late. | No source was checked well enough to state one. | A guessed loss |
 | H11 | Colour, marker shape and text all show the status. Cleared fields become young wheat, rendered in Blender. | Colour alone fails some users. | Colour only |
@@ -136,7 +136,9 @@ The Hindi and Punjabi wording has **not** been checked by a native speaker. The 
 | F3 | Keep it apart from the example plan. | The farms are made up and have no place on a real map. | Mixing real and made-up data |
 | F4 | It points to areas about 10 km wide, never to farmers. | It supports planning, not blame. | Naming likely burners |
 
-## AI layer (1 January 2027)
+## First AI layer, with a language model (1 January 2027, replaced the same day)
+
+A9, A10, A11 and A13 still hold. The rest was replaced by the rule-based agent below. It is kept here as a record.
 
 | # | Decision | Why | Turned down |
 |---|---|---|---|
@@ -157,4 +159,27 @@ The Hindi and Punjabi wording has **not** been checked by a native speaker. The 
 | A15 | The page says: "Its figures were checked. Its wording can still be wrong." | A true number can stand in a false sentence, and code cannot see that. | Saying that the numbers match, which promises too much |
 | A16 | A question is stopped when its situation changes. | Old questions blocked new ones for up to 90 seconds. | Letting them finish |
 
-**Not shown yet:** a run with a real model. All agent tests use a scripted stand-in.
+**Never shown:** a run with a real model.
+
+## Rule-based agent, Scenario Explorer and evidence (1 January 2027)
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| D1 | No language model. Rules choose the analyses, rank the plans and write the sentences. | It works offline, needs no key, gives the same answer every time, and each step can be tested. | Keeping the model as an option. Two ways to advise are harder to trust than one. |
+| D2 | The planner stays the only source of plans. The agent ranks the planner's own plans in a fixed order and adds no score of its own. | A second score could disagree with the exact one. | A weighted "AI score" |
+| D3 | Each round, the policy lists the analyses that the evidence calls for. The agent runs the first one it has not run. | The next step depends on the last result, but there is no hidden memory, and nothing can run twice. | A fixed script for every question |
+| D4 | Limits: 14 rounds and 12 analyses. If a limit is reached, nothing is recommended. | Half an analysis must not look like advice. | Showing the best plan so far |
+| D5 | An extra truck is recommended only if it saves a promised farmer, or earns more both on dry days and on average with rain. | The value must survive the weather. The price of the booking is not known, so the app gives the most it is worth. | Inventing a booking price |
+| D6 | A question must match one kind clearly. Otherwise the agent asks back or says what it can answer. | A confident wrong answer is worse than a question. | Guessing |
+| D7 | Orders such as "approve the plan" are refused with a reason. | Only buttons change things, and only a person presses them. | Actions by text |
+| D8 | After an edit, farmers who lose the truck they had are named first, with the cost of keeping them. | Before the harvest the planner puts money first. That choice belongs to a person. | Hiding it in the totals |
+| D9 | The eight scenarios run the real planner, checker and agent each time, on copies of the example. The list of changed inputs is read from the data. | Nothing can be out of date or hand-made, and the saved plan is safe. | Stored results |
+| D10 | Scenarios use the default date for rain chances. | The same case must look the same on every day. | The user's own weather settings |
+| D11 | The numbers under Experiment results are written by `tests/evidence.cjs` from test output and records. | A number that no test produced cannot appear. | Typing them in |
+| D12 | 255 and 1,445 are shown apart: weeks with harm, and new plans compared. | They count different things. | One big number |
+| D13 | The Punjab plot data from CIMMYT is named only as a possible next test. We read its public description, not the data. | The files have terms of use, and nothing was tested with them. | Calling it validation |
+| D14 | The server only hands out files, and it is optional. | Nothing secret is left to protect. | Removing it. Some browsers and tools want an address. |
+| D15 | The price limit for an extra truck is the lower of its gain in a dry week and its average gain with rain. | An independent review found a limit of ₹11,407 on a day with 90% chance of rain, where the average was about ₹405. | Showing only the dry value |
+| D16 | Every detail found in a question must be used by the answer. Otherwise the agent asks back. | The same review found details such as "two trucks" dropped in silence. | Answering the nearest question |
+| D17 | Approval accepts only a plan that the planner offers at that moment. | A plan can be legal and still worse than the offer, or out of date. | Checking the rules only |
+| D18 | While a harvest runs, Plan, Fields and Money say that they show the plan from before it, and changed-number questions are refused. | Old numbers must not look like today's. | Mixing both |

@@ -16,14 +16,15 @@ function drawFires() {
       ${table([['Year'], ['Random', 1], ['Simple rule', 1], ['Graph network', 1]], [[2021, 9.7, 30.1, 31.6], [2022, 9.9, 35.3, 37.1], [2023, 9.9, 35.9, 37.1], [2024, 9.8, 34.5, 34.8], [2025, 10.3, 31.6, 33]].map(([y, ...v]) => [y, ...v.map(n => `${n.toFixed(1)}%`)]))}
       <p class="muted">Share of detected fires inside the chosen squares. The graph neural network adds little, so StrawSlot uses the simple rule: recent fires here, and fires here on these dates in the last two years.</p></div></div>
       <div class="cards three"><section class="card"><h2>How to use it</h2><p>A cooperative could send its first trucks to the outlined squares. It points to areas, never to a farmer.</p></section>
-      <section class="card"><h2>What it misses</h2><p>Since about 2022 many farmers burn in the late afternoon, after this satellite has passed. Recent years count only the fires it saw.</p></section>
-      <section class="card"><h2>Not part of the example plan</h2><p>The farms on the other pages are made up and have no place on this map. Nobody has tested whether a truck would have stopped a fire.</p></section></div>`;
+      <section class="card"><h2>What it misses</h2><p>Since about 2022 many farmers burn in the late afternoon, after this satellite has passed. Cloud and smoke can hide fires too. The counts are fires that were seen, not all fires.</p></section>
+      <section class="card"><h2>What it does not prove</h2><p>A square is about 10 km wide, so it cannot show a single field. Nobody has tested whether a collection plan would have stopped a fire.</p></section></div>
+      <section class="card facts"><h2>Real records, separate from the plan</h2><p>${REAL_NOTE}</p><details><summary>The data and how it was tested</summary>${evidenceTable('fires')}</details></section>`;
     $('#fire-day').oninput = e => { fireDay = +e.target.value; paintFires(); };
     $('#fire-truth').onchange = e => { fireTruth = e.target.checked; paintFires(); };
     fireArt = new Image(); fireArt.onload = paintFires; fireArt.src = 'assets/burning.webp';
     new ResizeObserver(paintFires).observe(el.querySelector('canvas'));
   }
-  $('#fire-ai').innerHTML = ai.ready ? adviser({ shown: extra, label: 'What does this mean for my plan?', quiet: true }) : '';
+  $('#fire-ai').innerHTML = c.benchmark ? '' : adviser({ shown: extra, label: 'What does this mean for my plan?', auto: false });
   paintFires();
 }
 function paintFires() {

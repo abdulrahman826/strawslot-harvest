@@ -13,12 +13,13 @@ assert.deepEqual(seedAdvice.best, [4]); near(seedAdvice.gain, 11407.2, 'gain');
 
 // 2. 150 published benchmark optima (independent Python solver).
 const cases = require('./schedules.json').cases;
+let bench = 0, random = 0;
 for (let i = 1; i <= 30; i++) {
   const { inputs: [lots, slots, caps], exact, baselines } = cases[i], c = E.seed();
   c.benchmark = true; Object.assign(c, { slots, caps });
   c.lots = lots.map(([t, a, b, buyers, x, y], j) => ({ id: E.IDS[j], crop: 'Rice', off: false, gross: t + 3, soil: 3, fodder: 0, a, b, buyers, x, y, moisture: 10 }));
   assert(E.validate(c).ok);
-  E.run(c).forEach((r, d) => { assert(E.check(c, r, d)); assert.equal(r.tonnes, exact[d].tonnes); assert.equal(r.km, exact[d].km); });
+  E.run(c).forEach((r, d) => { assert(E.check(c, r, d)); assert.equal(r.tonnes, exact[d].tonnes); assert.equal(r.km, exact[d].km); bench++; });
   const [near1, dead, heavy] = E.rulesOfThumb(c);
   assert.deepEqual([near1.tonnes, dead.tonnes, heavy.tonnes], [baselines.nearest.tonnes, baselines.deadline.tonnes, baselines.heavy.tonnes]);
 }
@@ -56,7 +57,7 @@ for (let k = 0; k < 400; k++) {
     }
   })(0, 0);
   const r = E.solve(c, extra);
-  near(r.margin, max, 'brute force ' + k); assert(E.check(c, r, extra));
+  near(r.margin, max, 'brute force ' + k); assert(E.check(c, r, extra)); random++;
   near(E.run(c)[extra].margin, r.margin, 'run equals solve');
   // An extra truck can never hurt, and no simple rule can beat the exact plan.
   const a = E.analyse(c); a.results.forEach(q => assert(q.margin >= a.results[0].margin - 1e-6));
@@ -126,4 +127,4 @@ const wide = E.seed(); wide.slots = [3, 3, 3, 3]; wide.caps = wide.caps.map(() =
 wide.sites.X.demand = wide.sites.Y.demand = 100; wide.sites.X.maxMoisture = 99;
 wide.lots.forEach(l => Object.assign(l, { a: 1, b: 4, buyers: 'XY', crop: 'Rice' }));
 const t0 = performance.now(); E.analyse(wide); const ms = performance.now() - t0;
-console.log('all engine checks passed; worst case', Math.round(ms), 'ms');
+console.log(`all engine checks passed: ${bench} benchmark plans, ${random} random cases; worst case ${Math.round(ms)} ms`);
