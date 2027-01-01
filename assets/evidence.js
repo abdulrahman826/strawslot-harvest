@@ -1,6 +1,6 @@
 // Written by tests/evidence.cjs from test output and records. Do not edit by hand.
 globalThis.EVIDENCE = {
- "date": "1 January 2027",
+ "date": "2 January 2027",
  "items": [
   {
    "id": "benchmark",
@@ -199,6 +199,157 @@ globalThis.EVIDENCE = {
     [
      "This does not show",
      "That farmers or drivers would accept the new plan."
+    ]
+   ]
+  },
+  {
+   "id": "combined",
+   "title": "Several problems at once",
+   "label": "Made-up cases",
+   "big": "1,880 of 1,880",
+   "files": "tests/week.test.cjs",
+   "result": "With up to 6 problems at once, all 1,880 new plans were as good as the best plan that a full search found.",
+   "facts": [
+    [
+     "Where the cases come from",
+     "Made by a fixed random generator inside the test."
+    ],
+    [
+     "Synthetic or real",
+     "Synthetic."
+    ],
+    [
+     "Number of cases",
+     "1,880 new plans. In 301 random harvests the combination stopped a promised trip."
+    ],
+    [
+     "How it was tested",
+     "7 kinds of problems: rain, breakdowns, closed hubs, little space, wetter straw, earlier deadlines and long trips that cannot run. A second program tries every plan that is left."
+    ],
+    [
+     "Compared with",
+     "Brute force with its own formulas for money and limits."
+    ],
+    [
+     "Measured",
+     "The value of the plan, and the list of broken trips."
+    ],
+    [
+     "Result",
+     "1,880 of 1,880 are equal."
+    ],
+    [
+     "Limits",
+     "5 fields take part in each harvest. Several plans come from one harvest, so they are not independent cases."
+    ],
+    [
+     "This shows",
+     "Re-planning stays exact when problems come together."
+    ],
+    [
+     "This does not show",
+     "How often such combinations happen, or that the numbers fit a real farm."
+    ]
+   ]
+  },
+  {
+   "id": "goals",
+   "title": "Other goals equal a full search",
+   "label": "Made-up cases",
+   "big": "1,600 of 1,600",
+   "files": "tests/engine.test.cjs",
+   "result": "For four other goals on 400 random harvests, every plan was the best one for its goal.",
+   "facts": [
+    [
+     "Where the cases come from",
+     "The same random harvests as the money test."
+    ],
+    [
+     "Synthetic or real",
+     "Synthetic."
+    ],
+    [
+     "Number of cases",
+     "400 harvests, four goals each: most farmers, safest deadlines, fewest km, balance."
+    ],
+    [
+     "How it was tested",
+     "A second program tries every possible plan and keeps the best for each goal."
+    ],
+    [
+     "Compared with",
+     "Brute force."
+    ],
+    [
+     "Measured",
+     "Farmers, spare days, kilometres and money, in the order of the goal."
+    ],
+    [
+     "Result",
+     "All are equal. In this set, 56 plans for safe deadlines and 12 plans for fewest km differ from the plan for money."
+    ],
+    [
+     "Limits",
+     "In most of these cases the goals lead to the same plan. At most 6 fields take part in each."
+    ],
+    [
+     "This shows",
+     "The other goals are solved exactly, under the same rules."
+    ],
+    [
+     "This does not show",
+     "Which goal is right. That is a decision for people."
+    ]
+   ]
+  },
+  {
+   "id": "damp",
+   "real": true,
+   "title": "Better than \"like today\", for Days 2 to 4",
+   "label": "Weather records",
+   "big": "8.5% to 9.2%",
+   "files": "dry_test/raw_results.txt, dry_test/RESULTS.md",
+   "result": "For damp days, when straw dries badly, the model was 8.5% to 9.2% better than \"like today\" on Days 2 to 4. On Day 1 it was no better.",
+   "facts": [
+    [
+     "Where the cases come from",
+     "NASA POWER daily weather for five towns in Punjab, 2001 to 2025. The same file as the rain test."
+    ],
+    [
+     "Synthetic or real",
+     "Real dates and places, from a weather model corrected with observations (MERRA-2). No straw was measured."
+    ],
+    [
+     "Number of cases",
+     "Trained on 6,100 town-days of 2001 to 2020. Tested on 1,525 town-days of 2021 to 2025. 41.3% were damp."
+    ],
+    [
+     "How it was tested",
+     "Trained on old years, tested on the five later years. Each town was also left out once."
+    ],
+    [
+     "Compared with",
+     "The coming day is like today."
+    ],
+    [
+     "Measured",
+     "Brier skill: how much smaller the average squared error is."
+    ],
+    [
+     "Result",
+     "Day 1: -0.3%. Day 2: 8.7%. Day 3: 8.5%. Day 4: 9.2%. 95% ranges: -8.7% to 6.7%, 4.1% to 13%, 5.4% to 11.5%, 6.2% to 11.9%."
+    ],
+    [
+     "Limits",
+     "A damp day means average humidity of 60% or more, or 2.5 mm of rain. That limit is our own. The records get damper over the years, so high chances came out too low: days given 40% or more were damp 86.8% of the time, not 57.9%."
+    ],
+    [
+     "This shows",
+     "A small gain for planning two to four days ahead."
+    ],
+    [
+     "This does not show",
+     "How wet straw is in a field. The moisture range in the app is an untested prototype from three published averages."
     ]
    ]
   },

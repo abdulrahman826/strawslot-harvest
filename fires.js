@@ -5,6 +5,21 @@ const CITY = [['Amritsar', 31.634, 74.872], ['Firozpur', 30.925, 74.613], ['Ludh
 const spot = (row, col) => [REGION.x0 + col * REGION.dx, REGION.y0 - row * REGION.dy];
 const fireCount = (d, i) => parseInt(d.next.slice(i * 2, i * 2 + 2), 36);
 
+// Plain counts of past detections (assets/pattern.js). One colour, darker for more.
+const shade = (v, top) => { const k = Math.sqrt(v / top); return `<i style="background:color-mix(in srgb, #9a2f0a ${Math.round(4 + 88 * k)}%, #fff);color:${k > .62 ? '#fff' : '#17251d'}">${num(v)}</i>`; };
+function patternHTML() {
+  const g = PATTERN, all = g.grid.map(E.sum), top = Math.max(...g.grid.flat()), five = g.recent.map(E.sum), best = five.indexOf(Math.max(...five)), peak = g.grid.map(r => r.indexOf(Math.max(...r))), total = E.sum(five), last = g.years.at(-1), count = peak.filter(k => k === best).length;
+  const towns = g.towns.map((n, i) => [n, E.sum(g.area.slice(-5).map(r => r[i])) / 5, g.recent.map(r => r[i])]).sort((a, b) => b[1] - a[1]);
+  return `<section class="card heat wide"><h2>When fires were detected ${tag('past')}</h2><p>In the last five seasons, ${num(100 * five[best] / total)}% of all detections came in ${g.periods[best].replace(/(\d+) to (\d+) (\w+)/, 'the days from $1 to $2 $3')}. It was the busiest period in ${count} of ${g.years.length} seasons.</p>
+    ${table([['Season'], ...g.periods.map(p => [p, 1]), ['All', 1]], g.years.map((y, i) => [y, ...g.grid[i].map(v => shade(v, top)), num(all[i])]))}
+    <p class="muted">Detections by one satellite, not numbers of fires. Since about 2022 many farmers burn in the late afternoon, after it has passed. So lower counts do not prove that less was burned.</p></section>
+    <section class="card wide"><h2>Where fires were detected ${tag('past')}</h2>${table([['Nearest town'], ['Detections a season', 1], ['Share', 1], ['Busiest days']], towns.map(([n, v, r]) => [n, num(v), `${num(500 * v / total)}%`, g.periods[r.indexOf(Math.max(...r))]]))}<p class="muted">Average of ${last - 4} to ${last}. Each detection counts for the nearest of five towns. Some of this land is outside Punjab. It says nothing about a single farm.</p></section>`;
+}
+function areaSummary(d) {
+  const near = FIRE.squares.map(([row, col]) => { const lat = FIRE.lat + (row + .5) * FIRE.step, lon = FIRE.lon + (col + .5) * FIRE.step; return CITY.map(([n, a, b]) => [n, (lat - a) ** 2 + ((lon - b) * .857) ** 2]).sort((a, b) => a[1] - b[1])[0][0]; });
+  const by = Object.fromEntries(CITY.map(([n]) => [n, [0, 0, 0]])); FIRE.squares.forEach((_, i) => { const v = by[near[i]], on = d.risk.charCodeAt(i) > 64, n = fireCount(d, i); v[0] += on; v[1] += n; if (on) v[2] += n; });
+  return table([['Nearest town'], ['Chosen squares', 1], ...(fireTruth ? [['Fires that followed', 1], ['Of these in chosen squares', 1]] : [])], Object.entries(by).sort((a, b) => b[1][0] - a[1][0]).map(([n, v]) => [n, v[0], ...(fireTruth ? [num(v[1]), num(v[2])] : [])]));
+}
 function drawFires() {
   const el = $('#view-fires');
   if (!el.firstChild) {
@@ -12,9 +27,10 @@ function drawFires() {
       <div class="player"><label class="slide" for="fire-day"><span id="fire-date"></span><input type="range" id="fire-day" min="0" max="${FIRE.days.length - 1}" value="${fireDay}"></label><label class="check"><input type="checkbox" id="fire-truth"> Show the fires that followed</label></div>
       <p class="muted">Brighter glow means higher risk. A dark outline marks the ${FIRE.visit} chosen squares. Bigger blue dots mean more detected fires.</p></div>
       <div class="advice"><h1>Where straw may burn next</h1><p>These are real NASA satellite records from 2021. Each evening, a simple rule picks ${FIRE.visit} of ${FIRE.squares.length} squares, about 10 km wide, for the next three days.</p>
-      <p class="result" id="fire-result" aria-live="polite"></p><div id="fire-ai"></div><h2>Tested on years it had not seen</h2>
+      <p class="result" id="fire-result" aria-live="polite"></p><h2>Chosen squares on this evening ${tag('prediction')}</h2><div id="fire-area"></div><div id="fire-ai"></div><h2>Tested on years it had not seen</h2>
       ${table([['Year'], ['Random', 1], ['Simple rule', 1], ['Graph network', 1]], [[2021, 9.7, 30.1, 31.6], [2022, 9.9, 35.3, 37.1], [2023, 9.9, 35.9, 37.1], [2024, 9.8, 34.5, 34.8], [2025, 10.3, 31.6, 33]].map(([y, ...v]) => [y, ...v.map(n => `${n.toFixed(1)}%`)]))}
       <p class="muted">Share of detected fires inside the chosen squares. The graph neural network adds little, so StrawSlot uses the simple rule: recent fires here, and fires here on these dates in the last two years.</p></div></div>
+      <div class="cards pattern">${patternHTML()}</div>
       <div class="cards three"><section class="card"><h2>How to use it</h2><p>A cooperative could send its first trucks to the outlined squares. It points to areas, never to a farmer.</p></section>
       <section class="card"><h2>What it misses</h2><p>Since about 2022 many farmers burn in the late afternoon, after this satellite has passed. Cloud and smoke can hide fires too. The counts are fires that were seen, not all fires.</p></section>
       <section class="card"><h2>What it does not prove</h2><p>A square is about 10 km wide, so it cannot show a single field. Nobody has tested whether a collection plan would have stopped a fire.</p></section></div>
@@ -43,5 +59,6 @@ function paintFires() {
   });
   const date = new Date(d.date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   $('#fire-date').textContent = `Evening of ${date}`; $('#fire-day').setAttribute('aria-valuetext', date);
+  $('#fire-area').innerHTML = areaSummary(d);
   $('#fire-result').innerHTML = all ? `<b>${num(100 * inside / all)}%</b> of the next three days' fires were inside the chosen squares: ${num(inside)} of ${num(all)}.` : 'The satellite found no fires in the next three days.';
 }

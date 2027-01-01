@@ -1,0 +1,33 @@
+# Straw readiness: what was trained, what is only a prototype
+
+## 1. Trained: chance of a damp day
+
+- Data: `rain_test/rain.csv`. NASA POWER daily weather (MERRA-2, a weather model corrected with observations), five Punjab towns, 2001 to 2025, October and November.
+- Label: a damp day has average humidity of 60% or more, or 2.5 mm of rain or more. The 60% is our own working definition. It is not a measured limit for straw.
+- Model: logistic regression for each of Days 1 to 4. Inputs: date, rain today, humidity today.
+- Split by time: trained on 2001 to 2016, chosen on 2017 to 2020, refitted on 2001 to 2020, tested on 2021 to 2025. Every town was also left out once.
+- Fair opponent: "the coming day is like today". The calendar is a weak opponent here, because the record gets damper over the years (22% average humidity in 2001, 56% in 2021). We do not know if that is the weather or the data product.
+
+| Test 2021 to 2025, 1,525 town-days | Day 1 | Day 2 | Day 3 | Day 4 |
+|---|---|---|---|---|
+| Logistic with humidity, Brier skill against "like today" | -0.3% | 8.7% | 8.5% | 9.2% |
+| 95% range, whole weeks resampled | -8.7 to 6.7% | 4.1 to 13.0% | 5.4 to 11.5% | 6.2 to 11.9% |
+| Decision trees, same inputs | 14.1% | 3.9% | 3.4% | 4.2% |
+| Without humidity | -126.4% | -56.2% | -40.2% | -32.3% |
+
+The trees are better on Day 1 only. The logistic model is used because it is better on Days 2 to 4, where a prediction is needed, and because it is four numbers per day.
+Without humidity the model is much worse than "like today", so the app gives no prediction when nobody enters the humidity.
+
+Weakness: high chances come out too low. Days given 40% or more (57.9% on average) were damp 86.8% of the time. Days given under 10% (5.6% on average) were damp 4.5% of the time.
+
+## 2. Prototype, not a trained model: the drying curve
+
+No open dataset of rice straw moisture over time was found for Punjab. Searched: the web, Zenodo and Dryad. Harvard Dataverse gave no readable answer, so it was not checked.
+The curve is fitted to three published averages from one 0.30 ha field outside Punjab (black cotton soil, 2021 to 2022): 35%, 24% and 17% moisture, each about five days apart (doi 10.1038/s41598-024-67481-0). Raw data is available from the authors on request only.
+Assumed by us: straw in the open does not dry below 8 to 14%, damp days give no drying, and very dry straw takes some moisture back.
+It gives a range. It was never tested on other fields, and it never changes a plan.
+
+## 3. What real data is needed
+
+For each field: crop and harvest date; straw moisture on Day 1 and on the day of collection, measured with a meter; weight at the hub; rain and humidity between the two days; did the hub accept it.
+The Harvest page saves records in this form. `fit.py` fits the curve again from 30 or more real pickups on at least 6 dates, tests it on the newest dates, and refuses to run with less.

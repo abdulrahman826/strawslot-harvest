@@ -166,3 +166,5 @@ footer, noscript { display: block; max-width: 1440px; margin: 0 auto; padding: 8
 .ready { margin-top: 20px; } .ready > p { margin-top: 14px; } .ready td:last-child { min-width: 220px; } .ready details { margin-top: 10px; } .ready summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
 @media (max-width: 640px) { .more { grid-template-columns: 1fr 1fr; padding-left: 0; } }
 td.n { white-space: nowrap; }
+#records { margin-top: 8px; } .go.left .btn, .go.left .dark { flex: 0 0 auto; } .recs { margin-top: 20px; } .recs td { white-space: nowrap; } [hidden] { display: none !important; }
+.heat td { padding: 3px; border: 0; } .heat td:first-child { padding-right: 10px; font-weight: 650; } .heat i { display: block; min-width: 56px; padding: 7px 8px; border-radius: 5px; font-style: normal; font-size: 13px; text-align: right; } .heat th { padding: 4px 6px; }

@@ -136,7 +136,7 @@ function drawInsight() {
   if (view === 'plan') { $('#insight').innerHTML = c.benchmark ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: best })}${list ? `<div class="watch"><h3>Weak points of this plan ${tag('sum')}</h3><ul>${list}</ul></div>` : ''}</section>${rainCard(extra, A.results)}`; drawExplorer(); }
   if (view === 'harvest') {
     const show = !c.benchmark && !(week?.now > 4), i = offer ? offer.pick : week ? 0 : extra, results = week ? (offer ? offer.results : [E.tally(c, week, [...week.done, ...week.plan])]) : A.results;
-    $('#insight-week').innerHTML = !show ? '' : `${offer ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: i })}</section>`}${rainCard(i, results)}`;
+    drawRecords(); $('#insight-week').innerHTML = !show ? '' : `${offer ? '' : `<section class="card"><h2>Assessment ${tag('ai')}</h2>${adviser({ shown: i })}</section>`}${rainCard(i, results)}`;
   }
 }
 document.addEventListener('click', e => {
