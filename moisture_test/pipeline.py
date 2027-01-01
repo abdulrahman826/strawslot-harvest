@@ -15,19 +15,22 @@ def check(rows):
     """Returns clean samples and the reasons why others were refused. Everything becomes % wet basis."""
     good, bad, seen = [], [], set()
     for i, r in enumerate(rows, 2):
-        r = {k: (v or '').strip() for k, v in r.items() if k}; why = None
+        extra = None in r; r = {k: (v or '').strip() for k, v in r.items() if k}; why = None
         try:
-            m = float(r['moisture']); date.fromisoformat(r['date'])
-            if r['basis'] not in ('wet', 'dry'): why = 'basis must be wet or dry'
+            m = float(r['moisture']); day = date.fromisoformat(r['date'])
+            if extra: why = 'too many cells: write 15.5, not 15,5'   # a comma would move all later numbers by one column
+            elif not 0 < m < float('inf'): why = f'moisture {m:.1f}% is not possible'
+            elif day > date.today(): why = 'the date is in the future'
+            elif r['basis'] not in ('wet', 'dry'): why = 'basis must be wet or dry'
             elif r['stage'] not in STAGES: why = 'unknown stage'
             elif not r['field'] or not r['place'] or not r['method'] or not r['source']: why = 'field, place, method or source is missing'
-            if r['basis'] == 'dry': m = 100 * m / (100 + m)          # dry basis to wet basis
+            if not why and r['basis'] == 'dry': m = 100 * m / (100 + m)          # dry basis to wet basis
             if not why and not 1 <= m <= 90: why = f'moisture {m:.1f}% is not possible'
             x = {k: float(r[k]) if r.get(k) else None for k in NUMBERS}
             if not why: why = next((f'{k} is out of range' for k, (lo, hi) in NUMBERS.items() if x[k] is not None and not lo <= x[k] <= hi), None)
-            key = tuple(r.get(k) for k in ('field', 'date', 'hour', 'sample', 'moisture'))
-            if not why and key in seen: why = 'the same row twice'
-            seen.add(key)
+            key = tuple(r.get(k) for k in ('field', 'date', 'hour', 'stage', 'sample'))
+            if not why and key in seen: why = 'this sample is already in the file: give each sample of a field its own number'
+            if not why: seen.add(key)   # a refused row does not block its corrected copy
         except (ValueError, KeyError) as e: why = f'cannot be read: {e}'
         if why: bad.append((i, why))
         else: good.append({**r, **x, 'moisture': m})
@@ -108,8 +111,10 @@ def selfcheck():
     assert test(samplings(check(made)[0])) == [], 'a clear link must pass'
     noise = [{**r, 'moisture': str(rng.uniform(8, 40))} for r in made]; assert any('not certain' in w for w in test(samplings(check(noise)[0]))), 'noise must fail'
     dry = check([{**made[0], 'basis': 'dry', 'moisture': '25'}])[0][0]; assert abs(dry['moisture'] - 20) < 1e-9
-    for wrong in ({'moisture': '95'}, {'moisture': 'x'}, {'moisture': 'nan'}, {'basis': ''}, {'stage': 'wheat'}, {'date': '31-10-2026'}, {'humidity': '140'}, {'source': ''}): assert check([{**made[0], **wrong}])[1], wrong
+    for wrong in ({'moisture': '95'}, {'moisture': 'x'}, {'moisture': 'nan'}, {'basis': ''}, {'stage': 'wheat'}, {'date': '31-10-2026'}, {'date': '2999-11-01'}, {None: ['x']}, {'basis': 'dry', 'moisture': '-100'}, {'humidity': '140'}, {'source': ''}): assert check([{**made[0], **wrong}])[1], wrong
     assert len(check([made[0], made[0]])[1]) == 1; three = [{**made[0], 'sample': str(k), 'moisture': str(20 + k)} for k in range(3)]; assert [(r['n'], r['moisture']) for r in samplings(check(three)[0])] == [(3, 21.0)], 'three samples of one field are one observation'
+    assert len(check([{**made[0], 'sample': k} for k in '12'])[0]) == 2, 'two samples may give the same reading'
+    assert {'sample', 'field', 'moisture', 'basis', 'source', *NUMBERS} <= set(next(csv.reader(open(at('field_form.csv'), encoding='utf-8')))), 'the form must hold every column'
     print('\nselfcheck passed')
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selfcheck']: selfcheck()

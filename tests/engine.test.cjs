@@ -11,7 +11,7 @@ assert.deepEqual(base.map(r => r.km), [87, 87, 87, 87, 85]);
 const seedAdvice = E.analyse(E.seed()).advice;
 assert.deepEqual(seedAdvice.best, [4]); near(seedAdvice.gain, 11407.2, 'gain');
 
-// 2. 150 published benchmark optima (independent Python solver).
+// 2. 150 stored reference optima (independent Python solver).
 const cases = require('./schedules.json').cases;
 let bench = 0, random = 0, tight = 0; const other = {}, hard = {};
 for (let i = 1; i <= 30; i++) {

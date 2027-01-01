@@ -4,11 +4,11 @@ globalThis.EVIDENCE = {
  "items": [
   {
    "id": "benchmark",
-   "title": "Benchmark plans equal the published best",
-   "label": "Made-up cases",
+   "title": "Benchmark plans equal the reference answers",
+   "label": "Simulation",
    "big": "150 of 150",
    "files": "tests/schedules.json, tests/engine.test.cjs",
-   "result": "All 150 plans have the same tonnes and kilometres as the published best plans.",
+   "result": "All 150 plans have the same tonnes and kilometres as the reference plans of a separate solver.",
    "facts": [
     [
      "Where the cases come from",
@@ -55,7 +55,7 @@ globalThis.EVIDENCE = {
   {
    "id": "random",
    "title": "Random harvests equal a full search",
-   "label": "Made-up cases",
+   "label": "Simulation",
    "big": "400 of 400",
    "files": "tests/engine.test.cjs",
    "result": "In all 400 cases the planner found the same best money as trying every possibility.",
@@ -105,7 +105,7 @@ globalThis.EVIDENCE = {
   {
    "id": "problems",
    "title": "Problems that broke a promised trip",
-   "label": "Made-up cases",
+   "label": "Simulation",
    "big": "255",
    "files": "tests/week.test.cjs",
    "result": "255 of 500 random harvest weeks had a problem that stopped at least one promised trip. Each was noticed, and no unaffected farmer lost a pickup.",
@@ -155,7 +155,7 @@ globalThis.EVIDENCE = {
   {
    "id": "replans",
    "title": "New plans equal a full search",
-   "label": "Made-up cases",
+   "label": "Simulation",
    "big": "1,445 of 1,445",
    "files": "tests/week.test.cjs",
    "result": "All 1,445 new plans were as good as the best plan that a full search found.",
@@ -205,7 +205,7 @@ globalThis.EVIDENCE = {
   {
    "id": "combined",
    "title": "Several problems at once",
-   "label": "Made-up cases",
+   "label": "Simulation",
    "big": "1,880 of 1,880",
    "files": "tests/week.test.cjs",
    "result": "With up to 6 problems at once, all 1,880 new plans were as good as the best plan that a full search found.",
@@ -255,7 +255,7 @@ globalThis.EVIDENCE = {
   {
    "id": "goals",
    "title": "Other goals equal a full search",
-   "label": "Made-up cases",
+   "label": "Simulation",
    "big": "2,400 of 2,400",
    "files": "tests/engine.test.cjs",
    "result": "For four other goals on 600 random harvests, every plan was the best one for its goal.",
@@ -307,7 +307,7 @@ globalThis.EVIDENCE = {
    "real": true,
    "title": "Damp days: worse than \"like today\" in 2026",
    "label": "Weather records",
-   "big": "Failed",
+   "big": "Below baseline",
    "files": "dry_test/audit_results.txt, dry_test/audit.py, dry_test/raw_results.txt",
    "result": "In October and November 2026, days that were never used before, the model was worse than \"tomorrow is like today\" on all four days.",
    "facts": [

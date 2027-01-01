@@ -63,7 +63,7 @@ function createTools(ctx) {
   const run = {
     get_current_farm_state() {
       const x = week ? E.remaining(c, week) : c, doubts = [];
-      if (ctx.example) doubts.push('All farm numbers are the built-in made-up example.');
+      if (ctx.example) doubts.push('All farm numbers are demonstration inputs.');
       if (weather.own.every(v => v === null)) doubts.push('No local forecast was entered. Rain chances come from past Octobers and Novembers only.');
       const near = c.lots.filter(l => E.tonnes(l) && l.buyers.split('').some(j => Math.abs(c.sites[j].maxMoisture - l.moisture) <= 2)).map(l => l.id);
       const from = k => c.lots.filter(l => E.tonnes(l) && l.source === k).map(l => l.id), unsure = from('unverified'); if (unsure.length) doubts.push(`Nobody has confirmed the numbers of fields ${unsure.join(', ')}.`);
@@ -178,7 +178,7 @@ function createTools(ctx) {
       return { fields: rows, damp_day_chance_pct: d && d.map((p, k) => ({ day: k + 1, pct: pct(p) })), ...(d ? {} : { missing: now > 1 ? 'The chance of damp days is worked out before Day 1 only.' : 'Nobody entered the humidity of today, so there is no prediction of damp days.' }), note: 'There is no trained model of straw moisture: it waits for real field data. Ranges come from a prototype curve that was never tested on other fields. The chance of damp days did worse than "tomorrow is like today" in the 2026 season. The plan uses the moisture that was entered.' };
     },
     get_fire_history: () => ({ source: 'NASA FIRMS, VIIRS S-NPP satellite, Punjab and nearby, tested on 2021 to 2025', share_of_detected_fires_inside_the_chosen_tenth_of_squares_pct: [[2021, 30.1], [2022, 35.3], [2023, 35.9], [2024, 34.5], [2025, 31.6]].map(([year, rule]) => ({ year, rule })), random_choice_pct: 10,
-      square_size_km: 10, limits: ['The fields in this plan are made up and have no place on the fire map.', 'The satellite misses many late-afternoon fires since about 2022.', 'Nobody has tested whether collecting straw prevented a fire.'] })
+      square_size_km: 10, limits: ['The fields in this plan are a demonstration and have no place on the fire map.', 'The satellite misses many late-afternoon fires since about 2022.', 'Nobody has tested whether collecting straw prevented a fire.'] })
   };
   return { mode, results, checked, legal,
     call(name, args) {

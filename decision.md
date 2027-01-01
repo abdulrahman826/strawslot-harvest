@@ -243,3 +243,15 @@ A9, A10, A11 and A13 still hold. The rest was replaced by the rule-based agent b
 | F4 | Three samples from one field at one time count as one observation. | They share the same weather and straw. |
 | F5 | The damp-day chance stays visible with a clear warning. Nothing was refitted. | It failed on 2026, the first season that had no part in choosing it. Changing it now would use up that test. It never changed a plan or advice. |
 | F6 | `pipeline.py` never writes into the app. | A person must decide, after every rule is met. |
+| F7 | The form for field measurements has a sample number. Future dates, impossible values and rows shifted by a decimal comma are refused. | Two samples can give the same reading, and `15,5` moved all later numbers by one column. |
+
+## Final pass (2 January 2027)
+
+| No. | Decision | Why |
+|---|---|---|
+| G1 | "Ask AI" is now "Ask agent". | The agent follows fixed rules. The old label could be read as a language model. |
+| G2 | One link, "How StrawSlot works", opens a short introduction. It adds text, not a function. | The first screen gave an answer, but not the problem, the users or the method. |
+| G3 | The screen says "demonstration", "simulation" and "synthetic" in place of "made-up". Each fact is said once per place. | Shorter and clearer. The meaning is the same. |
+| G4 | The 150 benchmark answers are called "reference answers", not "the published best". | They come from our own separate solver. Nobody else published them. |
+| G5 | The damp-day result says "Below baseline", not "Failed". | It says what was measured. The numbers and the warning stay. |
+| G6 | No change to the planner, the checker, the ranking or the models. | Every test passed, so there was no reason. |

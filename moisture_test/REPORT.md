@@ -12,7 +12,7 @@ All moisture values are % wet basis: water divided by the weight of the wet stra
 
 | Source | What it holds | Place and time | Method | Reuse |
 |---|---|---|---|---|
-| California Air Resources Board, Project 1-101-1, University of California, Davis, 1973. [PDF](https://ww2.arb.ca.gov/sites/default/files/classic/research/apr/past/1-101-1.pdf), PDF pages 45 and 46 | 30 samplings of loose rice straw. 24 from 1972 have 64 single samples. 6 from 1973 are printed as averages only. 29 have humidity and temperature. Also 64 readings of standing stubble | California, 9 dates in March 1972 and 3 dates in spring 1973. Variety not given for these fields | 1972: dried in an oven. 1973: "a different method" | Public report. No licence text found |
+| California Air Resources Board, Project 1-101-1, University of California, Davis, 1973. [PDF](https://ww2.arb.ca.gov/sites/default/files/classic/research/apr/past/1-101-1.pdf), PDF pages 45 and 46 | 30 samplings of loose rice straw. 24 from 1972 have 64 single samples. 6 from 1973 are printed as averages only. 29 have humidity and temperature. Also 67 readings of standing stubble | California, 9 dates in March 1972 and 3 dates in spring 1973. Variety not given for these fields | 1972: dried in an oven. 1973: "a different method" | Public report. No licence text found |
 | Thesis 2016AE05M, CCS Haryana Agricultural University. [PDF](https://krishikosh.egranth.ac.in/server/api/core/bitstreams/61a2fa36-f0c8-49a6-ae4b-1318509c0331/content), Appendix B-3 | **5** samples with weights before and after drying | Hisar, Haryana. One field, 15 days after harvest. Variety HKR 126, loose straw. Date and weather not given | Dried in an oven | No open licence seen. The same five values appear again in doi 10.56042/jsir.v82i08.3162 and are counted once |
 
 **Published summaries. These are not observations, and none was used for training**
@@ -128,7 +128,7 @@ The sizes below are our judgement, except where a measured reason is given.
 
 1. **Ask first.** Ask PAU, CCS HAU and ICAR-CIAE for their raw readings. The authors of the Bhopal study offer theirs on request.
 2. **Collect:** about 60 fields in at least 6 villages, in both Punjab and Haryana, over at least 15 dates. Visit each field at least twice: after harvest and on the day of collection.
-3. **At each visit:** take five samples from different spots and mix nothing. Samples in one field differed by about 3.8 points, so an average of five is still uncertain by about 1.7 points.
+3. **At each visit:** take five samples from different spots, mix nothing, and number them 1 to 5 in the form. Samples in one field differed by about 3.8 points, so an average of five is still uncertain by about 1.7 points.
 4. **Write down:** hour, stage (standing, loose, rows, bale), variety, harvest date, rain in the last three days, humidity and temperature on the spot, method. Measure at the same hours, because moisture changes by tens of points within a day.
 5. **Check the meter:** dry every tenth sample in an oven.
 6. **At the hub:** record the weight, the measured moisture, and whether the load was accepted.

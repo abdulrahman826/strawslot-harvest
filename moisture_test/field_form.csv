@@ -1,1 +1,1 @@
-field,place,region,date,hour,stage,method,basis,moisture,humidity,temp_c,rain_3d_mm,days_since_harvest,source
+field,place,region,date,hour,stage,sample,method,basis,moisture,humidity,temp_c,rain_3d_mm,days_since_harvest,source

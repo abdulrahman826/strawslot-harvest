@@ -111,7 +111,7 @@ function boardHTML() {
 }
 function drawPlan() {
   const r = plan(), focus = document.activeElement?.id;
-  $('#advice').innerHTML = adviceHTML(); $('#stats').innerHTML = statsHTML(); $('#board').innerHTML = boardHTML();
+  $('#advice').innerHTML = (c.benchmark ? '' : `<p class="lead">For cooperatives with straw to clear, few trucks and four days. ${ABOUT}</p>`) + adviceHTML(); $('#stats').innerHTML = statsHTML(); $('#board').innerHTML = boardHTML();
   $('#days').innerHTML = '<legend class="hide">Days shown on the map</legend>' + [0, ...E.DAYS].map(d => `<label><input type="radio" name="day" id="day-${d}" value="${d}" ${d === day ? 'checked' : ''}><span>${d ? `Day ${d}` : 'All'}</span></label>`).join('');
   $('#pins').innerHTML = hubPins() + c.lots.map(l => {
     const p = leg(r, l.id), [x, y] = SCENE.lots[l.id], on = p && (!day || p[0] === day);
@@ -233,11 +233,11 @@ function wire(message) {
   return form;
 }
 const actions = label => '<p class="error formerror" role="alert"></p><div class="actions"><button type="button" class="btn cancel">Cancel</button><button class="btn dark">' + label + '</button></div>';
-const origin = now => ['Where do these numbers come from?', '', [...(now === 'demo' ? [['demo', 'Made up for the demo']] : []), ['entered', 'Entered by me'], ['confirmed', 'Confirmed by weighing and measuring'], ['unverified', 'Not checked by anyone yet']]];
+const origin = now => ['Where do these numbers come from?', '', [...(now === 'demo' ? [['demo', 'Demonstration value']] : []), ['entered', 'Entered by me'], ['confirmed', 'Confirmed by weighing and measuring'], ['unverified', 'Not checked by anyone yet']]];
 // What the whole page may say about its numbers.
 function honest() {
   const all = [c.source, ...c.lots.filter(l => !l.off).map(l => l.source)], demo = all.filter(s => s === 'demo').length;
-  return demo === all.length ? 'Example harvest with made-up numbers.' : demo ? 'Some of these numbers are made up for the example.' : all.every(s => s === 'confirmed') ? 'The coordinator marked all numbers as confirmed.' : 'Not all of these numbers are confirmed.';
+  return demo === all.length ? 'Demonstration harvest with synthetic inputs.' : demo ? 'Some of these inputs are demonstration values.' : all.every(s => s === 'confirmed') ? 'The coordinator marked all numbers as confirmed.' : 'Not all of these numbers are confirmed.';
 }
 function openLot(id) {
   const l = lot(id), i = c.lots.indexOf(l), p = leg(plan(), id);
@@ -268,6 +268,24 @@ function openNumbers() {
     <h3>Hubs</h3><div class="two">${E.HUBS.map(j => `<fieldset><legend>${dot(j)}${HUB[j]}</legend><div class="grid">${field(`sites.${j}.price`, 'Price per tonne', '₹')}${field(`sites.${j}.processing`, 'Processing per tonne', '₹')}${field(`sites.${j}.yield`, 'Product per dry tonne', 't')}${field(`sites.${j}.maxMoisture`, 'Moisture limit', '%')}${field(`sites.${j}.demand`, 'Buys per day, at most', 't')}</div></fieldset>`).join('')}</div>${field('source', ...origin(c.source).map((v, i) => (i === 2 ? v.map(([k, n]) => [k, k === 'confirmed' ? 'Confirmed from bills and agreements' : n]) : v)))}${actions('Update plan')}</form>`);
   wire('Plan updated.');
 }
+// The short introduction for somebody who sees StrawSlot for the first time. Texts only.
+const ABOUT = '<button type="button" class="link" data-about>How StrawSlot works</button>';
+function openAbout() {
+  open('How StrawSlot works', `<dl class="facts">${[
+    ['The problem', 'After the rice harvest, straw must leave the field within days, before wheat is sown. Trucks are few, and each buyer accepts only so much, and only dry enough straw. Straw that nobody collects is often burned.'],
+    ['Who uses it', 'The coordinator of a farmer cooperative or a straw collection business. Farmers and drivers only receive messages.'],
+    ['What it decides', 'Which field is collected on which day and goes to which buyer, which day deserves one more truck, and what to do after rain, a breakdown or a closed hub.'],
+    ['How the plan is found', 'An exact search (dynamic programming) works day by day, remembers the best result for each group of collected fields, and keeps the plan that leaves the most money. A separate check then replays the plan against every rule.'],
+    ['What the agent does', 'It follows fixed rules and is not a language model. It chooses which analyses to run with read-only tools, compares the planner\'s own plans, and explains its advice. You approve or reject.'],
+    ['Why fire history is here', 'It shows where and when straw was burned in the past, which can help a cooperative decide where to start. It does not feed the plan, and StrawSlot has not been shown to prevent fires.'],
+    ['How it could earn money', 'Proposed, not tested: free for single cooperatives, with paid setup and support for straw collectors and processing plants.']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <h3>What the data is</h3><dl class="facts">${[
+    ['Demonstration', 'Farms, loads, prices, trucks and all scenarios are synthetic. Money and tonnes are calculated from them.'],
+    ['Historical NASA data', 'Fire detections (FIRMS) and daily weather (POWER). The rain chance helps a little for the next day only.'],
+    ['Experimental', 'The chance of a damp day and the drying range. Neither changes a plan.'],
+    ['Awaiting field data', 'A straw moisture model, and any result from a real farm.']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`);
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-about]')) openAbout(); });
 function download(name, type, text) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -309,7 +327,7 @@ function render() {
   $('#mode').hidden = !c.benchmark;
   $('#mode').innerHTML = c.benchmark ? 'Benchmark mode. This counts tonnes only. Costs, moisture, crop and distance limits are off. <button id="leave">Go back to your plan</button>' : '';
   if (c.benchmark) $('#leave').onclick = leaveBenchmark;
-  $('footer').textContent = view === 'fires' ? 'Fire records: NASA FIRMS, VIIRS S-NPP. The farms on the other pages are made up.' : honest() + ' Check real weights, moisture, distances and prices before using a plan.';
+  $('footer').innerHTML = `${view === 'fires' ? 'Historical fire records: NASA FIRMS, VIIRS S-NPP. They do not feed the collection plan.' : honest() + ' Check real weights, moisture, distances and prices before using a plan.'} ${ABOUT}`;
   if (view === 'plan' || view === 'harvest') $(view === 'plan' ? '#plan-stage' : '#week-stage').prepend($('#scene')); // one map, shared by both pages
   if (view === 'plan') drawPlan(); else if (view === 'harvest') drawWeek(); else if (view === 'fires') drawFires(); else $('#view-' + view).innerHTML = view === 'fields' ? fieldsHTML() : moneyHTML();
   drawInsight(); keepFocus(focus);
