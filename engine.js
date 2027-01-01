@@ -285,7 +285,7 @@ function createEngine() {
   // One problem in words. Every page, the tools and the agent use these.
   function tell(p) {
     const hub = { X: 'Briquettes', Y: 'Compost' }[p.hub];
-    return { rain: `Rain on Day ${p.day}`, truck: `One truck breaks down on Day ${p.day}`, hub: `${hub} closed on Day ${p.day}`, space: `${hub} has space for only ${p.tonnes} t on Day ${p.day}`, wet: `${p.field ? `Field ${p.field}` : 'All straw'} ${p.points} points wetter`, urgent: `Field ${p.field} must be clear by Day ${p.by}`, road: `No trip over ${p.km} km` }[p.type];
+    return { rain: `Rain on Day ${p.day}`, truck: `One truck breaks down on Day ${p.day}`, hub: `${hub} closed on Day ${p.day}`, space: `${hub} has space for only ${p.tonnes} t on Day ${p.day}`, wet: `${p.field ? `Field ${p.field}` : 'All straw'} ${p.points} point${p.points === 1 ? '' : 's'} wetter`, urgent: `Field ${p.field} must be clear by Day ${p.by}`, road: `No trip over ${p.km} km` }[p.type];
   }
   function goodProblem(p) {
     const need = PROBLEM[p?.type]; if (!Object.hasOwn(PROBLEM, p?.type) || !DAYS.includes(p.day)) return false;

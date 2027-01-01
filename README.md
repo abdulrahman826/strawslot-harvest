@@ -17,11 +17,12 @@ If you prefer an address, run `node server.js` and open http://localhost:8123. A
 ## What it does
 
 - **Plan:** the best plan, the value of one more truck on each day, the agent's assessment, and the chance of rain.
-- **Scenario Explorer**, lower on the Plan page: eight cases (normal, rain, breakdown, closed hub, less space, extra truck, urgent farmers, wet straw). Each shows what changed, both schedules, trucks, hub space, money, the separate check, and how the agent reached its advice. Your own plan is not touched.
+- **Scenario Explorer**, lower on the Plan page: 14 cases, eight with one change and six with several problems at once, and **Build your own combination**. Each shows what changed, both schedules, trucks, hub space, money, the separate check, and how the agent reached its advice. Your own plan is not touched.
+- **Goals**, above it: the plan for most money beside the plans for most farmers, safest deadlines, fewest km, and a balance. You see what each choice costs.
 - **Experiment results**, below it: what was tested, on which data, and what each test does not show.
-- **Harvest:** run the days, report a problem, compare new plans, then approve or reject. Nothing changes before you approve.
-- **Fields** and **Money:** who is at risk and why, and where the money comes from.
-- **Fires:** a replay of real satellite records, kept apart from the plan.
+- **Harvest:** run the days, report one or more problems, compare new plans, then approve or reject. Nothing changes before you approve. After a pickup, record what really happened and compare it with the promise.
+- **Fields** and **Money:** who is at risk and why, if the straw should be dry enough, where each number comes from, and where the money comes from.
+- **Fires:** a replay of real satellite records, with counts by season, ten days and nearest town. Kept apart from the plan.
 - **Ask AI:** questions about this plan, such as "Why was Field J assigned to Day 4?" or "What happens if rain affects Day 3?". Fixed rules read the question. If it is unclear, the app asks back. It cannot chat about anything else.
 
 ## How the agent works
@@ -32,15 +33,14 @@ The agent never makes a plan itself. The exact dynamic program in `engine.js` do
 
 ## A three-minute demo
 
-1. The first screen gives the answer: one extra truck on **Day 4**, worth up to **₹11,407**.
-2. Choose **Your trucks now**, then **Extra truck, Day 4**. Straw collected goes from 43 t to 51 t. "What changes" shows why it works: Field J moves to Day 4, which frees a trip for Field K on Day 3.
-3. Press **Play the harvest**.
-4. Choose a field under "Left in the field" to see why it stays there.
-5. Open **Harvest** and press **Report a problem**. Choose rain on Day 3. Fields I and K lose their pickup. Choose **Add one more truck on Day 4** to win Field I back. The helpers have messages ready in English, Hindi and Punjabi. Approve it, then press **Run Day 1**. Cleared fields turn into young wheat.
-6. Open **Fires**, move the date, and tick **Show the fires that followed**.
-7. Open **Money** to see when the advice fails: if straw is 5 points wetter, or if Day 4 is rained out. Below it, see what an extra truck is worth on average when it may rain.
-8. Back on **Plan**, scroll to the **Scenario Explorer** and choose **Wet straw**. The agent now advises against an extra truck. Open "How the agent worked it out".
-9. Press **Ask AI** and type a question of your own.
+1. **The plan.** The first screen gives the answer for the example: one extra truck on **Day 4**, worth up to **₹11,407**. Choose **Your trucks now**, then **Extra truck, Day 4**: 43 t becomes 51 t.
+2. **Trade-offs.** Look at "What matters most?" on the Plan page. Each goal shows money, farmers, spare days and km. The plan for money stays until you choose another.
+3. **Several problems.** In the **Scenario Explorer**, choose **Five problems at once**. See the changed numbers, the old and the new schedule, the separate check, who can still be saved, and how the agent reached its advice. Or press **Build your own combination**.
+4. **No way out.** Choose the case in which no plan works. The app says so.
+5. **Your decision.** Open **Harvest**, press **Report a problem**, and tick rain on Day 3 and a breakdown on Day 2. Compare the plans, read the messages in English, Hindi or Punjabi, then approve or cancel. Nothing changes before you approve.
+6. **Is the straw dry enough?** Open **Fields**. It shows a range, a result and the next measurement. The tags show which numbers are made up.
+7. **What really happened.** Back on **Harvest**, press **Record a pickup**. Example fields become practice records, never evidence.
+8. **Fires.** Real satellite records: when, where, and how well a simple rule points to the next three days.
 
 ## What is inside
 
@@ -50,10 +50,12 @@ The agent never makes a plan itself. The exact dynamic program in `engine.js` do
 | `predict.js`, `rain_test/` | Chance of rain per day and what it does to a plan, with the test behind it |
 | `ai/agent.js` | The agent: observe, decide, act, evaluate, repeat or stop |
 | `ai/policy.js` | Goals, risks, which analysis comes next, and how plans are ranked |
-| `ai/tools.js` | 11 read-only analyses that call the planner and the rain model |
+| `ready.js`, `dry_test/` | Will the straw be dry enough? The trained damp-day model, the drying prototype, their tests, and `fit.py` for real records |
+| `records.js` | Planned against actual: real and practice records, saved apart |
+| `ai/tools.js` | 15 read-only analyses that call the planner and the rain model |
 | `ai/intents.js` | Reads questions: fields, days, hubs, amounts and the kind of question |
 | `ai/explain.js` | Turns results into sentences |
-| `ai/scenarios.js`, `explore.js` | The eight cases, and the page part that shows them |
+| `ai/scenarios.js`, `explore.js` | The 14 cases, own combinations and goals, and the page part that shows them |
 | `ai.js` | Shows predictions and advice on the existing pages |
 | `server.js` | Optional. Hands out the files on this computer |
 | `app.js` | The Plan, Fields and Money pages, forms and files |
@@ -63,10 +65,10 @@ The agent never makes a plan itself. The exact dynamic program in `engine.js` do
 | `style.css`, `index.html` | Look and page frame |
 | `assets/` | Renders, truck and field positions, font, logo |
 | `blender/scene.py` | Builds and renders the 3D farm and the region map from code |
-| `fire_test/` | The fire prediction test, its results and the export for the Fires page |
+| `fire_test/` | The fire prediction test, its results, and the exports for the Fires page |
 | `tests/` | Tests, and `evidence.cjs`, which writes the Experiment results from real test runs |
 | `decision.md` | Every choice and why |
-| `StrawSlot_Deterministic_AI_Technical_Guide.pdf` | The full guide: how everything works, tests, limits, questions and answers |
+| `StrawSlot_Deterministic_AI_Technical_Guide.pdf` | The guide to the planner, the agent, the tests and the limits. Written before combined problems, goals, readiness and records were added; `decision.md` covers those |
 | `StrawSlot_Team_Guide.pdf`, `StrawSlot_Technical_Learning_Guide.pdf` | Older guides. Good for the planner and the fire study, but they do not cover the agent or the Scenario Explorer. |
 
 ## Check it
@@ -78,18 +80,21 @@ node tests/agent.test.cjs
 node tests/evidence.cjs
 ```
 
-1. The planner: 150 published benchmark answers, 400 random harvests against a brute-force solver, explanations, bad input and speed.
-2. The harvest: 1,445 new plans against a brute-force search, and 255 weeks in which a problem broke a promised trip.
-3. The agent: rain model, analyses, decisions, limits, questions, approval, all eight scenarios, and the file server. Any attempt to use the network fails this test.
+1. The planner: 150 published benchmark answers, 400 random harvests against a brute-force solver for all five goals, explanations, bad input and speed.
+2. The harvest: 1,445 new plans against a brute-force search, and 255 weeks in which a problem broke a promised trip. Then 1,880 more plans with up to six problems at once.
+3. The agent: rain model, analyses, decisions, limits, questions, approval, all 14 scenarios, goals, readiness, records, and the file server. Any attempt to use the network fails this test.
 4. Runs the first two again and writes the numbers of the Experiment results. It stops if a number is missing.
 
 ## What is real and what is made up
 
 | Part | Data |
 |---|---|
-| Farms, prices, trucks, hubs, all eight scenarios | Made up |
+| Farms, prices, trucks, hubs, all 14 scenarios | Made up |
 | Planner tests | Made-up cases, compared with exact answers |
 | Rain model | NASA POWER daily weather for five towns, 2001 to 2025. Real dates and places, but values from a corrected weather model, not rain gauges |
+| Damp-day model | The same weather file. "Damp" is our own definition |
+| Drying range | Prototype from three published averages of one field outside Punjab. Not tested on other fields |
+| Records | Typed in by the coordinator, kept in the browser. None are included |
 | Fires page | NASA FIRMS, VIIRS S-NPP satellite detections |
 
 The historical fire-analysis module uses real satellite observations. The farm logistics optimiser currently uses synthetic demonstration inputs. Fire-analysis results do not validate the logistics optimiser on real farms.
@@ -111,6 +116,6 @@ python blender/pack.py out
 
 ## Limits
 
-The farms, prices and plans are made up. Two things come from real records: the Fires page (NASA FIRMS, VIIRS S-NPP), which does not feed the plan, and the rain chances (NASA POWER). The rain chances help a little for the next day and hardly at all after that, see `rain_test/RESULTS.md`. The agent knows a fixed set of question types, in English only, and it tests one problem at a time. It is built from rules, so it does not learn. The satellite misses many late-afternoon fires. The Hindi and Punjabi messages still need a check by a native speaker. StrawSlot has not been tried on a real farm, and it does not claim real savings or emission cuts. It handles 12 fields, 4 days and 2 hubs, with one load of up to 10 t per trip. It leaves out storage, loading time, traffic and mixed loads.
+The farms, prices and plans are made up. Two things come from real records: the Fires page (NASA FIRMS, VIIRS S-NPP), which does not feed the plan, and the rain chances (NASA POWER). The rain chances help a little for the next day and hardly at all after that, see `rain_test/RESULTS.md`. The agent knows a fixed set of question types, in English only. A question covers one problem. For several at once, use the Scenario Explorer or the Harvest page. It is built from rules, so it does not learn. The satellite misses many late-afternoon fires. The Hindi and Punjabi messages still need a check by a native speaker. StrawSlot has not been tried on a real farm, and it does not claim real savings or emission cuts. It handles 12 fields, 4 days and 2 hubs, with one load of up to 10 t per trip. It leaves out storage, loading time, traffic and mixed loads.
 
 The Manrope font is used under the SIL Open Font License (`assets/Manrope-license.txt`).

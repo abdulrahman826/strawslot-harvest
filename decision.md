@@ -183,3 +183,38 @@ A9, A10, A11 and A13 still hold. The rest was replaced by the rule-based agent b
 | D16 | Every detail found in a question must be used by the answer. Otherwise the agent asks back. | The same review found details such as "two trucks" dropped in silence. | Answering the nearest question |
 | D17 | Approval accepts only a plan that the planner offers at that moment. | A plan can be legal and still worse than the offer, or out of date. | Checking the rules only |
 | D18 | While a harvest runs, Plan, Fields and Money say that they show the plan from before it, and changed-number questions are refused. | Old numbers must not look like today's. | Mixing both |
+
+## Several problems at once, goals, readiness, records and fire patterns (2 January 2027)
+
+**Plan for this stage**
+
+- Keep: plain HTML, CSS and JavaScript, the worker, the exact planner, the separate checker, the rule-based agent, all pages, offline use, no packages.
+- Change: `engine.js` (more kinds of problems, other goals, origin of numbers), `week.js` (several problems in one report), the agent's tools and policy, `explore.js`, `fires.js`, tests.
+- New: `ready.js`, `records.js`, `dry_test/`, `fire_test/pattern.py`.
+- Data: NASA POWER weather and NASA FIRMS detections, both already in the project. Nothing new was downloaded.
+- Links: Python trains and counts, and writes small files into `assets/`. The app only reads them. No Python runs with the app.
+- Tests: brute force for every combination and every goal, wrong input, no-plan cases, a browser, and an outside review.
+- Risks: no real straw moisture data, no login, rules that get complicated. The answers are below.
+
+| # | Decision | Why | Turned down |
+|---|---|---|---|
+| E1 | Problems change the numbers that the planner uses. Then the normal exact search runs. | One planner, one checker. A combination needs no code of its own. | A table of ready-made effects |
+| E2 | Seven kinds of problems, in any combination: rain, breakdown, closed hub, less space, wetter straw, earlier deadline, no long trips. | Each maps to a limit that the planner already has. | Free text |
+| E3 | If no trip is possible, the app says so in the headline. | An empty plan with a friendly text hides the truth. | Showing the least bad plan that breaks a rule |
+| E4 | To see what would save every affected farmer, the agent tries up to three extra trucks, then names the farmers that no truck can save. | A coordinator can act on that answer. | An open-ended search |
+| E5 | Money stays the goal of the plan. Four other goals are shown beside it: most farmers, safest deadlines, fewest km, balance. | The brief forbids changing the goal in silence. People choose, and see the price of the choice. | One hidden score |
+| E6 | Every goal is solved exactly, in a fixed order of importance. Balance counts each served farmer as a sum that the coordinator sets, ₹5,000 to begin with. | The sum is a judgement, so it is on the screen. | Weights in the code |
+| E7 | CO2 is shown only as kilometres times one factor. It is not a goal of its own. | With one factor, fewest km and least CO2 are the same plan. | A second goal that says the same |
+| E8 | The damp-day model is trained on real weather. The label "damp" is our own: average humidity of 60% or more, or 2.5 mm of rain. | There is no open record of when straw lay too wet in Punjab. | Invented moisture records |
+| E9 | The model is compared with "like today", not with the calendar. | The weather record gets damper over the years. Against the calendar the gain would look like 59%, for the wrong reason. | The bigger number |
+| E10 | Without humidity, no damp-day prediction. | Without it the model was much worse than "like today". | A weak guess |
+| E11 | The drying curve is called a prototype. It comes from three published averages and gives a range. | One field, another soil, no raw data. | Calling it trained |
+| E12 | Readiness never changes the plan. It says: ready, measure, wait, or unlikely in time. | A prototype must not move trucks. The next step is a measurement. | Feeding it to the planner |
+| E13 | Each field carries the origin of its numbers: demo, entered, confirmed, or unverified. An edited demo field becomes "entered". | A plan is only as good as its numbers, and people must see which are real. | One note for the whole page |
+| E14 | A record of a real pickup is "real" only if the field's numbers were entered or confirmed. All others are practice records, counted apart. | Made-up fields must never become evidence. | One list with a filter |
+| E15 | Records are compared with the trips that were promised first, not with the last new plan. | Otherwise every re-plan would hide a broken promise. | The latest plan |
+| E16 | The app does not learn on its own. A person runs `dry_test/fit.py` on a saved file. It needs 30 real pickups on 6 dates, and keeps the newest dates for the test. | A model that changes itself without a test cannot be trusted. | Silent updates |
+| E17 | The coordinator confirms a record with a tick box. The page says that there is no login. | There is no server and no account, so this is only their word. | Pretending to check identity |
+| E18 | Fire patterns are plain counts by ten days, season and nearest town. | They answer "when" and "where" without another model. | A new map module |
+| E19 | The page says that fewer detections do not prove less burning. | Since about 2022 much burning happens after the satellite has passed. | A falling curve without the warning |
+| E20 | No graph network, language model or camera was added for show. | None of them solves a problem here better than what exists. | Buzzwords |

@@ -8,6 +8,7 @@ try { weather = P.weather(JSON.parse(localStorage.getItem(WEATHER_KEY))) || P.DE
 
 // ---------- rain: worked out in the background, then the page is drawn again ----------
 // Index = option. Option 0 uses the trucks there are. null while it is being worked out.
+const points = v => `${num(v, 1)} ${num(v, 1) === '1' ? 'point' : 'points'}`;
 function rainNow() {
   const inWeek = view === 'harvest' && week; if (c.benchmark || (inWeek && week.now > 4)) return null;
   const results = !inWeek ? A.results : offer ? offer.results : [E.tally(c, week, [...week.done, ...week.plan])], key = JSON.stringify([c, inWeek && week, weather]);
@@ -46,8 +47,8 @@ function openWeather() {
 function fieldOutlook(l) {
   const o = rainNow()?.[view === 'harvest' ? 0 : extra], p = leg(plan(), l.id), n = E.tonnes(l); if (!o || l.off || n <= 0) return '';
   const days = E.DAYS.filter(d => d >= l.a && d <= l.b && E.HUBS.some(j => !E.blocks(c, l, j).length && E.intake(c, d, j) >= n)), dry = days.length > 1 ? days.reduce((a, d) => (o.rain[d - 1] < o.rain[a - 1] - .005 ? d : a)) : 0;
-  const wet = E.HUBS.filter(j => l.buyers.includes(j) && !(l.crop === 'Maize' && j === 'X') && l.moisture > c.sites[j].maxMoisture).map(j => `It must dry by ${num(l.moisture - c.sites[j].maxMoisture, 1)} points before ${HUB[j]} takes it.`);
-  const near = E.HUBS.filter(j => p?.[2] === j && c.sites[j].maxMoisture - l.moisture < 3).map(j => `${c.sites[j].maxMoisture === l.moisture ? 'Exactly at' : `Only ${num(c.sites[j].maxMoisture - l.moisture, 1)} points below`} the moisture limit of ${HUB[j]}. Measure it again.`);
+  const wet = E.HUBS.filter(j => l.buyers.includes(j) && !(l.crop === 'Maize' && j === 'X') && l.moisture > c.sites[j].maxMoisture).map(j => `It must dry by ${points(l.moisture - c.sites[j].maxMoisture)} before ${HUB[j]} takes it.`);
+  const near = E.HUBS.filter(j => p?.[2] === j && c.sites[j].maxMoisture - l.moisture < 3).map(j => `${c.sites[j].maxMoisture === l.moisture ? 'Exactly at' : `Only ${points(c.sites[j].maxMoisture - l.moisture)} below`} the moisture limit of ${HUB[j]}. Measure it again.`);
   return `<div class="outlook"><h3>Outlook ${tag('guess')}</h3><ul><li>${p ? `About ${pct(o.collected[l.id])} likely to be collected, if only rain can stop it.` : 'No pickup is planned.'} A dry day before the deadline: ${pct(o.dryDay[l.id])}.</li>
     <li>${days.length ? `A hub can take it on ${days.length === 1 ? 'only one day' : `${days.length} days`}: ${days.map(d => `Day ${d}`).join(', ')}.${dry && o.rain[dry - 1] < o.rain[days[0] - 1] - .005 ? ` Day ${dry} is the least likely to be wet.` : ''}` : 'No hub can take it on any day as things are.'}</li>${[...wet, ...near].map(s => `<li>${s}</li>`).join('')}</ul></div>`;
 }
@@ -56,7 +57,7 @@ function readyHTML() {
   const o = rainNow()?.[extra], head = `<section class="card ready"><h2>Is the straw dry enough? ${tag('prediction')}</h2>`; if (!o) return `${head}<p class="busyline">Working out the chances...</p></section>`;
   const SAY = { ready: ['yes', 'Should be ready'], measure: ['care', 'Measure before loading'], wait: ['care', 'Too wet now, may dry'], wet: ['no', 'Unlikely to dry in time'], unknown: ['no', 'Not enough information'] }, list = R.fields(c, plan().plan, 1, o.rain).filter(v => v.verdict !== 'out'), d = R.damp(weather);
   const next = v => { if (v.verdict === 'unknown') return 'Nobody has checked this number. Measure the field before you promise a truck.'; if (v.verdict === 'ready') return 'Nothing now. The hub measures at the gate.';
-    if (v.verdict === 'wet') return `Ask about another buyer, or another way to clear the field by Day ${lot(v.field).b}.`; if (v.verdict === 'measure') return `Measure on the morning of Day ${v.day}. ${v.limit - v.moisture < 3 ? `It is ${v.limit === v.moisture ? 'exactly at' : `only ${num(v.limit - v.moisture, 1)} points under`} the limit.` : `Rain before then is ${pct(v.rainFirst)} likely.`}`;
+    if (v.verdict === 'wet') return `Ask about another buyer, or another way to clear the field by Day ${lot(v.field).b}.`; if (v.verdict === 'measure') return `Measure on the morning of Day ${v.day}. ${v.limit - v.moisture < 3 ? `It is ${v.limit === v.moisture ? 'exactly at' : `only ${points(v.limit - v.moisture)} under`} the limit.` : `Rain before then is ${pct(v.rainFirst)} likely.`}`;
     const gain = R.worth(c, v, extra); return `Measure on Day ${v.day}. ${gain >= 1 ? `At ${num(v.limit, 1)}% or less, the plan could earn up to ${down(gain)} more.` : 'A dry reading would not change this plan.'}`; };
   const rows = list.map(v => [`<b>Field ${v.field}</b>`, `${num(v.moisture, 1)}% ${tag(v.source)}`, `${HUB[v.hub]}, ${num(v.limit, 1)}%`, v.range[0] === v.range[1] ? 'Day 1' : `${num(v.range[0], 1)} to ${num(v.range[1], 1)}% on Day ${v.day || lot(v.field).b}`, `<span class="${SAY[v.verdict][0]}">${SAY[v.verdict][1]}</span>`, next(v)]);
   const damp = d ? `<p><b>Chance of a damp day</b>, when straw dries badly: ${d.map((p, i) => `Day ${i + 1} ${pct(p)}`).join(', ')}.</p><p class="muted">Learned from NASA weather for five Punjab towns. In 2021 to 2025 it did no better than "tomorrow is like today" for Day 1, and ${num(DRY.skill[1])} to ${num(Math.max(...DRY.skill))}% better for Days 2 to 4. High chances came out too low: days given 40% or more were damp ${num(DRY.said[1])}% of the time. <button class="link" data-weather>Change the weather</button></p>`
